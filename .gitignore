@@ -1,0 +1,9 @@
+# Godot
+.godot/
+*.import.tmp
+*.tmp
+
+# Builds
+build/
+*.apk
+*.aab
