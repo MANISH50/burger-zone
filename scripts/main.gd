@@ -349,12 +349,12 @@ func _draw_customer(s: Vector2) -> void:
 	if cust_leaving and cust_leave_t < 0.6:
 		happy_hop = -absf(sin(cust_leave_t * 10.0)) * 14.0
 	_tex_w(head, head_w, Vector2(base.x - head_w * 0.5, body_top - head_h * 0.78 + bob + happy_hop), Color(1, 1, 1, alpha))
-	if cust_enter >= 1.0 and not cust_leaving:
+	if cust_enter >= 1.0 and not cust_leaving and cust_line_t <= 0.0:
 		_draw_order_bubble(Vector2(base.x + body_w * 0.45, body_top - head_h * 0.75))
 	if cust_line_t > 0.0 and cust_line != "":
 		var a := clampf(cust_line_t / 0.4, 0.0, 1.0)
 		var w := 260.0
-		var r := Rect2(base.x + body_w * 0.35, body_top - head_h * 0.9, w, 56)
+		var r := Rect2(base.x + body_w * 0.45, body_top - head_h * 0.75, w, 56)
 		r.position.x = minf(r.position.x, s.x - w - 12)
 		_panel(r, Color(1, 1, 1, 0.95 * a), Color(COL_INK, a), 22, 3)
 		_text(r.position + Vector2(0, 38), cust_line, 26, Color(COL_INK, a), w, HORIZONTAL_ALIGNMENT_CENTER)
@@ -524,20 +524,23 @@ func _layer_tex(name: String) -> Texture2D:
 func _draw_awning_and_hud(s: Vector2) -> void:
 	var aw_h := s.x * TEX_AWNING.get_height() / TEX_AWNING.get_width()
 	draw_texture_rect(TEX_AWNING, Rect2(0, 0, s.x, aw_h), false)
-	# Sign board hanging under the awning.
-	var board_sign := Rect2(s.x * 0.5 - 190, aw_h - 18, 380, 70)
+	if binned > 0:
+		_text(Vector2(12, _counter_top() + 104), "Binned %d" % binned, 22, Color(COL_INK, 0.7))
+	# Sign board on the awning.
+	var board_sign := Rect2(s.x * 0.5 - 190, 26, 380, 70)
 	_panel(board_sign, COL_RED, COL_MUSTARD, 20, 6)
 	_text(Vector2(board_sign.position.x, board_sign.position.y + 50), "BURGER ZONE", 42, Color.WHITE, board_sign.size.x,
 			HORIZONTAL_ALIGNMENT_CENTER, 8, COL_DARK_RED)
-	# Rupees badge.
-	var badge := Rect2(s.x - 196, aw_h + 64, 180, 56)
-	_panel(badge, Color(0, 0, 0, 0.55), COL_MUSTARD, 28, 3)
-	draw_circle(badge.position + Vector2(30, 28), 18, COL_MUSTARD)
-	draw_circle(badge.position + Vector2(30, 28), 12, Color(1.0, 0.88, 0.4))
-	_text(badge.position + Vector2(56, 40), "Rs %d" % rupees, 30, Color.WHITE)
-	var stats := Rect2(16, aw_h + 64, 200, 56)
-	_panel(stats, Color(0, 0, 0, 0.45), Color(1, 1, 1, 0.5), 28, 2)
-	_text(stats.position + Vector2(0, 38), "Served %d  Bin %d" % [served, binned], 24, Color.WHITE,
+	# Rupees and counts sit on the corners of the counter.
+	var y := _counter_top() + 26
+	var badge := Rect2(s.x - 176, y, 164, 52)
+	_panel(badge, Color(0, 0, 0, 0.6), COL_MUSTARD, 26, 3)
+	draw_circle(badge.position + Vector2(28, 26), 17, COL_MUSTARD)
+	draw_circle(badge.position + Vector2(28, 26), 11, Color(1.0, 0.88, 0.4))
+	_text(badge.position + Vector2(52, 37), "Rs %d" % rupees, 28, Color.WHITE)
+	var stats := Rect2(12, y, 150, 52)
+	_panel(stats, Color(0, 0, 0, 0.45), Color(1, 1, 1, 0.5), 26, 2)
+	_text(stats.position + Vector2(0, 35), "Served %d" % served, 24, Color.WHITE,
 			stats.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 
