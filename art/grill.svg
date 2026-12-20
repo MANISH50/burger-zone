@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+  <defs>
+    <linearGradient id="frame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E9EEF2"/><stop offset="0.5" stop-color="#AEB7BF"/><stop offset="1" stop-color="#7D8790"/>
+    </linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3A3D42"/><stop offset="1" stop-color="#1E2023"/>
+    </linearGradient>
+    <radialGradient id="heat" cx="50%" cy="60%" r="60%">
+      <stop offset="0" stop-color="#FF7A1A" stop-opacity="0.35"/><stop offset="1" stop-color="#FF7A1A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6C7178"/><stop offset="0.5" stop-color="#4A4E54"/><stop offset="1" stop-color="#2B2E32"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="640" height="400" rx="28" fill="url(#frame)" stroke="#5E666E" stroke-width="6"/>
+  <rect x="26" y="26" width="588" height="348" rx="14" fill="url(#plate)"/>
+  <rect x="26" y="26" width="588" height="348" rx="14" fill="url(#heat)"/>
+  <g fill="url(#bar)">
+    <rect x="40" y="48" width="560" height="16" rx="8"/><rect x="40" y="88" width="560" height="16" rx="8"/>
+    <rect x="40" y="128" width="560" height="16" rx="8"/><rect x="40" y="168" width="560" height="16" rx="8"/>
+    <rect x="40" y="208" width="560" height="16" rx="8"/><rect x="40" y="248" width="560" height="16" rx="8"/>
+    <rect x="40" y="288" width="560" height="16" rx="8"/><rect x="40" y="328" width="560" height="16" rx="8"/>
+  </g>
+  <g fill="#FFFFFF" opacity="0.18">
+    <rect x="40" y="49" width="560" height="4" rx="2"/><rect x="40" y="89" width="560" height="4" rx="2"/>
+    <rect x="40" y="129" width="560" height="4" rx="2"/><rect x="40" y="169" width="560" height="4" rx="2"/>
+    <rect x="40" y="209" width="560" height="4" rx="2"/><rect x="40" y="249" width="560" height="4" rx="2"/>
+    <rect x="40" y="289" width="560" height="4" rx="2"/><rect x="40" y="329" width="560" height="4" rx="2"/>
+  </g>
+  <rect x="10" y="8" width="620" height="10" rx="5" fill="#FFFFFF" opacity="0.5"/>
+</svg>

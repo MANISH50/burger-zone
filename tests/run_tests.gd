@@ -48,6 +48,31 @@ func _init() -> void:
 	check(Patty.payout(Patty.Result.PERFECT) > Patty.payout(Patty.Result.GOOD), "perfect pays more than good")
 	check(Patty.payout(Patty.Result.BURNT) == 0, "burnt pays nothing")
 
+	# Every piece of art imports as a texture.
+	var dir := DirAccess.open("res://art")
+	var count := 0
+	for f in dir.get_files():
+		if f.ends_with(".svg"):
+			var tex = load("res://art/" + f)
+			check(tex is Texture2D, "art loads: " + f)
+			count += 1
+	check(count >= 15, "all art files are present")
+
+	# The effects build without errors.
+	var Fx = load("res://scripts/fx.gd")
+	for fx in [Fx.make_steam(), Fx.make_smoke(), Fx.make_sparks(),
+			Fx.burst_sizzle(Vector2.ZERO, 50.0), Fx.burst_smoke(Vector2.ZERO, 50.0),
+			Fx.burst_sparkle(Vector2.ZERO, true)]:
+		check(fx is CPUParticles2D, "effect builds: " + str(fx.amount) + " particles")
+		fx.free()
+
+	# The main scene loads and its script compiles.
+	for path in ["res://scripts/main.gd", "res://scripts/fx.gd", "res://scripts/patty.gd"]:
+		var scr = load(path)
+		check(scr is GDScript and scr.can_instantiate(), "script compiles: " + path)
+	var scene = load("res://scenes/main.tscn")
+	check(scene is PackedScene and scene.can_instantiate(), "main scene loads")
+
 	if failures == 0:
 		print("All tests passed")
 	quit(failures)

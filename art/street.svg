@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="520" viewBox="0 0 720 520">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7FD1E6"/><stop offset="0.7" stop-color="#CDEFF3"/><stop offset="1" stop-color="#FFE9C2"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="520" fill="url(#sky)"/>
+  <circle cx="600" cy="120" r="50" fill="#FFE08A" opacity="0.8"/>
+  <g fill="#FFFFFF" opacity="0.85">
+    <ellipse cx="140" cy="110" rx="60" ry="20"/><ellipse cx="180" cy="96" rx="40" ry="22"/>
+    <ellipse cx="460" cy="70" rx="50" ry="16"/>
+  </g>
+  <rect x="0" y="230" width="140" height="290" fill="#E8A87C"/>
+  <rect x="130" y="180" width="120" height="340" fill="#F2C57C"/>
+  <rect x="245" y="250" width="150" height="270" fill="#7FB7BE"/>
+  <rect x="390" y="200" width="130" height="320" fill="#E07A5F"/>
+  <rect x="515" y="260" width="205" height="260" fill="#C9ADA7"/>
+  <g fill="#FFF8E7" opacity="0.9">
+    <rect x="20" y="260" width="30" height="36"/><rect x="80" y="260" width="30" height="36"/>
+    <rect x="20" y="320" width="30" height="36"/><rect x="80" y="320" width="30" height="36"/>
+    <rect x="150" y="210" width="30" height="36"/><rect x="200" y="210" width="30" height="36"/>
+    <rect x="150" y="270" width="30" height="36"/><rect x="200" y="270" width="30" height="36"/>
+    <rect x="265" y="280" width="34" height="40"/><rect x="335" y="280" width="34" height="40"/>
+    <rect x="410" y="230" width="30" height="36"/><rect x="465" y="230" width="30" height="36"/>
+    <rect x="410" y="290" width="30" height="36"/><rect x="465" y="290" width="30" height="36"/>
+    <rect x="540" y="290" width="36" height="40"/><rect x="610" y="290" width="36" height="40"/>
+  </g>
+  <rect x="0" y="420" width="720" height="100" fill="#B9B4AE"/>
+  <rect x="0" y="420" width="720" height="10" fill="#D9D4CE"/>
+  <g fill="#A7A29C"><rect x="60" y="440" width="4" height="80"/><rect x="240" y="440" width="4" height="80"/><rect x="420" y="440" width="4" height="80"/><rect x="600" y="440" width="4" height="80"/></g>
+</svg>

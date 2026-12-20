@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="150" viewBox="0 0 720 150">
+  <defs>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000000" stop-opacity="0"/><stop offset="1" stop-color="#000000" stop-opacity="0.18"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="720" height="22" fill="#9E1424"/>
+  <g>
+    <path d="M0 22 H80 V110 Q40 140 0 110 Z" fill="#D7263D"/>
+    <path d="M80 22 H160 V110 Q120 140 80 110 Z" fill="#FFF6E8"/>
+    <path d="M160 22 H240 V110 Q200 140 160 110 Z" fill="#D7263D"/>
+    <path d="M240 22 H320 V110 Q280 140 240 110 Z" fill="#FFF6E8"/>
+    <path d="M320 22 H400 V110 Q360 140 320 110 Z" fill="#D7263D"/>
+    <path d="M400 22 H480 V110 Q440 140 400 110 Z" fill="#FFF6E8"/>
+    <path d="M480 22 H560 V110 Q520 140 480 110 Z" fill="#D7263D"/>
+    <path d="M560 22 H640 V110 Q600 140 560 110 Z" fill="#FFF6E8"/>
+    <path d="M640 22 H720 V110 Q680 140 640 110 Z" fill="#D7263D"/>
+  </g>
+  <rect x="0" y="22" width="720" height="96" fill="url(#shade)"/>
+</svg>
