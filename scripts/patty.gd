@@ -6,10 +6,13 @@ extends RefCounted
 
 enum Result { PERFECT, GOOD, RAW, BURNT }
 
-const COOK_RATE := 0.25        # doneness per second, so a side cooks in 4 s
-const COOKED := 1.0            # a side is cooked from here
-const PERFECT_LIMIT := 1.5     # and still perfect below here
-const BURNT := 2.0             # and burnt from here
+const Balance := preload("res://scripts/balance.gd")
+
+## Tunables from data/balance.json "patty"; static so they are set before any patty exists.
+static var COOK_RATE: float = Balance.num("patty.cook_rate")          # doneness per second
+static var COOKED: float = Balance.num("patty.cooked")                # a side is cooked from here
+static var PERFECT_LIMIT: float = Balance.num("patty.perfect_limit")  # and still perfect below here
+static var BURNT: float = Balance.num("patty.burnt")                  # and burnt from here
 
 var bottom := 0.0              # doneness of the side on the grill
 var top := 0.0                 # doneness of the side facing up
@@ -63,14 +66,19 @@ static func result_name(r: int) -> String:
 			return "Burnt"
 
 
-## Rupees earned for a patty with this result. Placeholder values for stage 1.
-static func payout(r: int) -> int:
+## Share of a burger's price this doneness earns, from balance.json "doneness_pay".
+static func pay_factor(r: int) -> float:
+	var key := "BURNT"
 	match r:
 		Result.PERFECT:
-			return 40
+			key = "PERFECT"
 		Result.GOOD:
-			return 25
+			key = "GOOD"
 		Result.RAW:
-			return 5
-		_:
-			return 0
+			key = "RAW"
+	return Balance.num("doneness_pay." + key)
+
+
+## Stage 1 shim for main.gd: rupees for one patty on a 40 rupee burger.
+static func payout(r: int) -> int:
+	return roundi(40.0 * pay_factor(r))

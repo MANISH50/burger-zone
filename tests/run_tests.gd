@@ -23,6 +23,30 @@ func cook(p, seconds: float) -> void:
 
 
 func _init() -> void:
+	var only := OS.get_environment("TEST_ONLY")
+	if only == "":
+		_core_tests()
+	# Every tests/test_*.gd module has run(t) and calls t.check(cond, name).
+	# Set TEST_ONLY=test_name to run just one module.
+	var files := Array(DirAccess.get_files_at("res://tests"))
+	files.sort()
+	for f in files:
+		if f.begins_with("test_") and f.ends_with(".gd"):
+			if only != "" and f.get_basename() != only:
+				continue
+			print("-- ", f)
+			var mod = load("res://tests/" + f)
+			if mod == null or not mod.can_instantiate():
+				check(false, "test module loads: " + f)
+				continue
+			mod.new().run(self)
+
+	if failures == 0:
+		print("All tests passed")
+	quit(failures)
+
+
+func _core_tests() -> void:
 	var p = Patty.new()
 	check(p.result() == Patty.Result.RAW, "a new patty is raw")
 	check(not p.wants_flip(), "a new patty does not want a flip")
@@ -72,7 +96,3 @@ func _init() -> void:
 		check(scr is GDScript and scr.can_instantiate(), "script compiles: " + path)
 	var scene = load("res://scenes/main.tscn")
 	check(scene is PackedScene and scene.can_instantiate(), "main scene loads")
-
-	if failures == 0:
-		print("All tests passed")
-	quit(failures)

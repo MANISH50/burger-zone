@@ -1,8 +1,11 @@
 extends SceneTree
-## Renders a few moments of play to PNG files, so the look can be checked
-## without a phone. Run under a display, for example in CI with xvfb:
+## Renders a few moments of a stage 2 day to PNG files, so the look can be
+## checked without a phone. Run under a display, for example in CI with xvfb:
 ##   godot --path . --rendering-driver opengl3 --resolution 720x1280 \
 ##         --fixed-fps 60 -s res://tests/screenshot.gd
+## Uses a throwaway save so it never touches a real one.
+
+const Save := preload("res://scripts/save.gd")
 
 var main: Node
 var frame := 0
@@ -12,6 +15,8 @@ var out_dir := ""
 func _initialize() -> void:
 	out_dir = ProjectSettings.globalize_path("res://build/screenshots")
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	# Day 4, so VIPs, the menu card and most toppings show up.
+	Save.save_game({"version": 1, "day": 4, "rupees": 820, "best_stars": {}})
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 
@@ -25,25 +30,46 @@ func _shot(name: String) -> void:
 func _process(_delta: float) -> bool:
 	frame += 1
 	match frame:
-		90:
-			_shot("1_customer_orders")
+		40:
+			_shot("1_day_intro")
+			main.state = main.State.PLAY
+			main.rng.seed = 7
+		60:
+			# Fill the queue quickly.
+			for i in 3:
+				for e in main.queue.tick(12.0):
+					main._on_queue_event(e)
+			main.queue.customers[0].vip = true
+			main.queue.customers[2].patience *= 0.2
 			main._tap_slot(0)
 			main._tap_slot(1)
-		100:
-			# Patty 1 is ready to flip; patty 2 is flipped and nearly done.
+		70:
 			main.slots[0].bottom = 1.15
 			main.slots[1].bottom = 1.1
 			main._tap_slot(1)
-			main.slots[1].bottom = 1.05
-		130:
-			_shot("2_grill_flip_and_serve")
-			main._tap_slot(1)
+			main.slots[1].bottom = 1.2
+		110:
+			_shot("2_queue_and_grill")
+			# Build the front customer's order exactly.
+			var order = main.queue.front().order
+			for id in order.layers.slice(1):
+				if id == "patty":
+					main._add_layer("patty", 0)
+				else:
+					main._add_layer(id)
 		150:
-			_shot("3_burger_building")
-		200:
-			_shot("4_handed_over")
-			main.slots[0].bottom = 2.2
-		230:
-			_shot("5_burnt_smoke")
+			_shot("3_burger_built")
+			main.day.combo = 2
+			main._serve()
+		165:
+			_shot("4_served")
+		240:
+			main.day.time_left = 0.0
+			main.queue.open = false
+			main.queue.customers.clear()
+			main.leavers.clear()
+		260:
+			_shot("5_day_summary")
+			Save.save_game(Save.defaults())
 			return true
 	return false

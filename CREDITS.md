@@ -2,8 +2,9 @@
 
 ## Art
 All art in `art/` and `icon.svg` was drawn for Burger Zone as original SVG vector files
-(patties, buns, cheese, lettuce, tomato, grill, cart awning, counter, board, street
-background, customers, sparkle and app icon). No third-party images, packs or AI-generated
+(patties, buns, cheese, lettuce, tomato, onion rings, sauce drizzle, grill, cart awning,
+counter, board, street background, customers, ingredient tray bin, stars, VIP crown, service
+bell, dustbin, sparkle and app icon). No third-party images, packs or AI-generated
 images are used.
 
 Licence: CC0 1.0 Universal (public domain dedication),

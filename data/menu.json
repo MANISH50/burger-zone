@@ -1,0 +1,8 @@
+[
+  {"id": "classic",      "name": "Classic",        "base_price": 30, "unlock_day": 1, "layers": ["bun_bottom", "patty", "bun_top"]},
+  {"id": "cheese",       "name": "Cheese Burst",   "base_price": 40, "unlock_day": 1, "layers": ["bun_bottom", "patty", "cheese", "bun_top"]},
+  {"id": "garden",       "name": "Garden Crunch",  "base_price": 50, "unlock_day": 2, "layers": ["bun_bottom", "patty", "lettuce", "tomato", "bun_top"]},
+  {"id": "desi",         "name": "Desi Masala",    "base_price": 55, "unlock_day": 3, "layers": ["bun_bottom", "patty", "onion", "sauce", "bun_top"]},
+  {"id": "zone_special", "name": "Zone Special",   "base_price": 70, "unlock_day": 4, "layers": ["bun_bottom", "patty", "cheese", "tomato", "lettuce", "sauce", "bun_top"]},
+  {"id": "double",       "name": "Double Trouble", "base_price": 85, "unlock_day": 5, "layers": ["bun_bottom", "patty", "cheese", "patty", "cheese", "bun_top"]}
+]

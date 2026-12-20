@@ -1,0 +1,10 @@
+{
+  "bun_bottom": {"name": "Bottom bun", "art": "bun_bottom.svg", "sink": 0.0, "step": 80.0, "tray": false},
+  "patty":      {"name": "Patty",      "art": "patty_side.svg", "sink": 12.0, "step": 78.0, "tray": false},
+  "cheese":     {"name": "Cheese",     "art": "cheese.svg",     "sink": 58.0, "step": 20.0, "tray": true},
+  "tomato":     {"name": "Tomato",     "art": "tomato.svg",     "sink": 26.0, "step": 30.0, "tray": true},
+  "lettuce":    {"name": "Lettuce",    "art": "lettuce.svg",    "sink": 30.0, "step": 28.0, "tray": true},
+  "onion":      {"name": "Onion",      "art": "onion.svg",      "sink": 24.0, "step": 22.0, "tray": true},
+  "sauce":      {"name": "Sauce",      "art": "sauce.svg",      "sink": 50.0, "step": 12.0, "tray": true},
+  "bun_top":    {"name": "Top bun",    "art": "bun_top.svg",    "sink": 34.0, "step": 0.0,  "tray": true}
+}

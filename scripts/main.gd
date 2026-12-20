@@ -1,13 +1,21 @@
 extends Node2D
-## Stage 1 playable scene: a street burger cart seen from the cook's side.
-## A customer orders at the counter, patties cook on the grill, and each
-## served patty is built into a full burger on the board and handed over.
-## Art lives in res://art (all original SVG, CC0, see CREDITS.md).
+## Stage 2 playable scene: a street burger cart over a short working day.
+## Customers queue at the counter, each with their own order. The cook grills
+## patties, stacks each burger by hand on the board and serves it.
+## Logic lives in plain scripts (order, stack, customer_queue, day, save);
+## this file only lays out, draws and routes taps. Numbers live in res://data.
 
+const Balance := preload("res://scripts/balance.gd")
 const Patty := preload("res://scripts/patty.gd")
+const Order := preload("res://scripts/order.gd")
+const Stack := preload("res://scripts/stack.gd")
+const CustomerQueue := preload("res://scripts/customer_queue.gd")
+const Day := preload("res://scripts/day.gd")
+const Save := preload("res://scripts/save.gd")
 const Fx := preload("res://scripts/fx.gd")
 
-const GRILL_SLOTS := 2          # the cart grill; later stages raise this to 4
+const GRILL_SLOTS := 2          # the cart grill; stage 3 upgrades raise this
+const QUEUE_X := [0.20, 0.50, 0.80]   # customer spots along the counter, front first
 
 const TEX_STREET := preload("res://art/street.svg")
 const TEX_AWNING := preload("res://art/awning.svg")
@@ -17,20 +25,21 @@ const TEX_GRILL := preload("res://art/grill.svg")
 const TEX_PATTY_RAW := preload("res://art/patty_raw.svg")
 const TEX_PATTY_COOKED := preload("res://art/patty_cooked.svg")
 const TEX_PATTY_BURNT := preload("res://art/patty_burnt.svg")
-const TEX_BUN_TOP := preload("res://art/bun_top.svg")
-const TEX_BUN_BOTTOM := preload("res://art/bun_bottom.svg")
-const TEX_PATTY_SIDE := preload("res://art/patty_side.svg")
-const TEX_CHEESE := preload("res://art/cheese.svg")
-const TEX_LETTUCE := preload("res://art/lettuce.svg")
-const TEX_TOMATO := preload("res://art/tomato.svg")
-const TEX_BURGER_ICON := preload("res://art/burger_icon.svg")
 const TEX_BODY := preload("res://art/customer_body.svg")
-const TEX_HEADS := [preload("res://art/head_a.svg"), preload("res://art/head_b.svg")]
+const TEX_HEADS := [preload("res://art/head_a.svg"), preload("res://art/head_b.svg"),
+		preload("res://art/head_c.svg"), preload("res://art/head_d.svg")]
+const TEX_TRAY := preload("res://art/tray_bin.svg")
+const TEX_STAR := preload("res://art/star.svg")
+const TEX_STAR_EMPTY := preload("res://art/star_empty.svg")
+const TEX_CROWN := preload("res://art/crown.svg")
+const TEX_BELL := preload("res://art/bell.svg")
+const TEX_BIN := preload("res://art/bin.svg")
 
 const COL_RED := Color(0.84, 0.15, 0.24)
 const COL_DARK_RED := Color(0.62, 0.08, 0.14)
 const COL_MUSTARD := Color(1.0, 0.79, 0.08)
 const COL_PICKLE := Color(0.50, 0.76, 0.26)
+const COL_TEAL := Color(0.10, 0.60, 0.62)
 const COL_INK := Color(0.16, 0.11, 0.09)
 const COL_RAW := Color(0.90, 0.50, 0.55)
 const COL_COOKED := Color(0.48, 0.27, 0.14)
@@ -38,19 +47,24 @@ const COL_BURNT := Color(0.10, 0.07, 0.05)
 const SHIRTS := [Color(0.10, 0.60, 0.62), Color(1.0, 0.79, 0.08), Color(0.50, 0.76, 0.26),
 		Color(0.45, 0.40, 0.85), Color(0.95, 0.50, 0.30)]
 
-# Burger layers from the bottom: texture, sink below the current top, step up.
-# Sizes are in the art's own units (layers are 512 wide).
-const LAYERS := [
-	["bun_bottom", 0.0, 80.0],
-	["patty", 12.0, 78.0],
-	["cheese", 58.0, 20.0],
-	["tomato", 26.0, 30.0],
-	["lettuce", 30.0, 28.0],
-	["bun_top", 34.0, 0.0],
-]
-const LAYER_DELAY := 0.13       # seconds between layers dropping onto the board
-const HANDOVER_TIME := 0.45     # seconds for the burger to slide to the customer
+const LAYER_DROP := 0.12        # seconds for a layer to drop onto the board
+const SERVE_TIME := 0.45        # seconds for the burger to slide to the customer
 
+enum State { INTRO, PLAY, SUMMARY }
+
+var state := State.INTRO
+var rng := RandomNumberGenerator.new()
+var save_data: Dictionary
+var day                         # Day
+var queue                       # CustomerQueue
+var stack                       # Stack
+var tray_ids: Array = []        # ingredient ids on the tray, left to right
+var tex_layer := {}             # ingredient id -> Texture2D
+var unlocked_layers := {}       # ingredient id -> true when today's menu uses it
+var new_recipes: Array = []     # menu entries unlocked today, for the intro card
+var summary := {}
+
+# Grill.
 var slots: Array = []
 var flip_anim: Array = []
 var spark_timer: Array = []
@@ -58,39 +72,34 @@ var steam: Array = []
 var smoke: Array = []
 var sparks: Array = []
 
-var rupees := 0
-var served := 0
-var binned := 0
+# Board animation: time since each layer landed (index matches stack.layers).
+var layer_age: Array = []
+var shake_t := 0.0
+# A burger on its way to a customer: {layers, patty_results, t, to}.
+var flying := {}
+
+# Customer visuals, by customer id: {x, y_off, leaving, leave_t, happy, line, line_t}.
+var looks := {}
+var leavers: Array = []         # [{c, look}] walking off screen
+
+var floaters: Array = []
 var clock := 0.0
 var font: Font
-
-# Burger being built on the board.
-var building := false
-var build_t := 0.0
-var build_result := 0
-
-# Customer at the counter.
-var cust_head := 0
-var cust_shirt := Color.WHITE
-var cust_enter := 0.0           # 0 = off screen left, 1 = at the counter
-var cust_leaving := false
-var cust_leave_t := 0.0
-var cust_line := ""
-var cust_line_t := 0.0
-
-# Floating "+Rs" text.
-var floaters: Array = []
 
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
-	randomize()
+	rng.randomize()
+	var ing := Balance.ingredients()
+	for id in ing:
+		tex_layer[id] = load("res://art/" + String(ing[id].art))
+		if ing[id].get("tray", false):
+			tray_ids.append(id)
+	stack = Stack.new()
 	slots.resize(GRILL_SLOTS)
-	flip_anim.resize(GRILL_SLOTS)
-	spark_timer.resize(GRILL_SLOTS)
 	for i in GRILL_SLOTS:
-		flip_anim[i] = 0.0
-		spark_timer[i] = randf_range(0.3, 0.9)
+		flip_anim.append(0.0)
+		spark_timer.append(randf_range(0.3, 0.9))
 		var st := Fx.make_steam()
 		var sm := Fx.make_smoke()
 		var sp := Fx.make_sparks()
@@ -100,11 +109,208 @@ func _ready() -> void:
 		steam.append(st)
 		smoke.append(sm)
 		sparks.append(sp)
-	_new_customer()
+	save_data = Save.load_game()
+	_start_day(int(save_data.day))
+
+
+# ---------- day flow ----------
+
+func _start_day(n: int) -> void:
+	state = State.INTRO
+	day = Day.new(n)
+	queue = CustomerQueue.new(rng, n, func(): return Order.random_for_day(n, rng))
+	stack.clear()
+	layer_age = [9.0]
+	flying = {}
+	looks.clear()
+	leavers.clear()
+	for i in GRILL_SLOTS:
+		slots[i] = null
+	new_recipes = Order.newly_unlocked(n)
+	unlocked_layers.clear()
+	for r in Order.unlocked(n):
+		for l in r.layers:
+			unlocked_layers[l] = true
+	unlocked_layers["bun_top"] = true
+
+
+func _end_day() -> void:
+	state = State.SUMMARY
+	summary = day.summary()
+	save_data.rupees = int(save_data.rupees) + day.earnings
+	var key := str(day.day_number)
+	var best: Dictionary = save_data.best_stars
+	best[key] = maxi(int(best.get(key, 0)), int(summary.stars))
+	save_data.day = day.day_number + 1
+	Save.save_game(save_data)
+	for i in GRILL_SLOTS:
+		slots[i] = null
 
 
 func _process(delta: float) -> void:
 	clock += delta
+	shake_t = maxf(shake_t - delta, 0.0)
+	_update_grill(delta if state == State.PLAY else 0.0)
+	if state == State.PLAY:
+		day.tick(delta)
+		if not day.is_open():
+			queue.open = false
+		for e in queue.tick(delta):
+			_on_queue_event(e)
+		if not day.is_open() and queue.is_empty() and flying.is_empty() and leavers.is_empty():
+			_end_day()
+	for i in layer_age.size():
+		layer_age[i] += delta
+	_update_flying(delta)
+	_update_customers(delta)
+	for f in floaters:
+		f.t += delta
+	floaters = floaters.filter(func(f): return f.t < 1.3)
+	queue_redraw()
+
+
+func _on_queue_event(e: Dictionary) -> void:
+	var c: Dictionary = e.customer
+	if e.type == "arrived":
+		looks[c.id] = {"x": _size().x + 160.0, "leaving": false, "leave_t": 0.0,
+				"happy": false, "line": "", "line_t": 0.0}
+	elif e.type == "left":
+		day.record_lost()
+		var look: Dictionary = looks.get(c.id, {"x": 0.0})
+		look.leaving = true
+		look.happy = false
+		_say(look, "Too slow! I'm off.")
+		leavers.append({"c": c, "look": look})
+		looks.erase(c.id)
+		_float(_customer_head(look.x, 1.0), "Customer lost", Color(1.0, 0.45, 0.4))
+
+
+# ---------- input ----------
+
+func _unhandled_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var pos: Vector2 = make_input_local(mb).position
+	get_viewport().set_input_as_handled()
+	match state:
+		State.INTRO:
+			state = State.PLAY
+		State.SUMMARY:
+			if _button_rect().has_point(pos):
+				_start_day(day.day_number + 1)
+		State.PLAY:
+			_tap_play(pos)
+
+
+func _tap_play(pos: Vector2) -> void:
+	var r := _patty_radius()
+	var centers := _slot_centers()
+	for i in GRILL_SLOTS:
+		if pos.distance_to(centers[i]) <= r * 1.35:
+			_tap_slot(i)
+			return
+	for i in tray_ids.size():
+		if _tray_rect(i).has_point(pos):
+			_tap_tray(tray_ids[i])
+			return
+	if pos.distance_to(_bell_pos()) <= 70.0 or _front_rect().has_point(pos):
+		_serve()
+		return
+	if pos.distance_to(_bin_pos()) <= 70.0:
+		_bin_burger()
+
+
+func _tap_slot(i: int) -> void:
+	var c: Vector2 = _slot_centers()[i]
+	var p = slots[i]
+	if p == null:
+		slots[i] = Patty.new()
+		add_child(Fx.burst_sizzle(c, _patty_radius()))
+		return
+	if p.is_burnt():
+		slots[i] = null
+		day.record_waste()
+		add_child(Fx.burst_smoke(c, _patty_radius()))
+		_float(c + Vector2(-60, -_patty_radius()), "Binned", Color(1.0, 0.45, 0.4))
+		return
+	if not p.flipped:
+		p.flip()
+		flip_anim[i] = 0.25
+		add_child(Fx.burst_sizzle(c, _patty_radius()))
+		return
+	if not _add_layer("patty", p.result()):
+		return
+	slots[i] = null
+	add_child(Fx.burst_sizzle(c, _patty_radius()))
+
+
+func _tap_tray(id: String) -> void:
+	if not unlocked_layers.has(id):
+		_float(_tray_rect(tray_ids.find(id)).get_center() + Vector2(-80, -40), "Locked", Color(1, 1, 1, 0.9))
+		return
+	_add_layer(id)
+
+
+func _add_layer(id: String, patty_result := -1) -> bool:
+	if not flying.is_empty() or not stack.add(id, patty_result):
+		shake_t = 0.25
+		return false
+	layer_age.append(0.0)
+	return true
+
+
+func _serve() -> void:
+	var front: Dictionary = queue.front()
+	if front.is_empty() or not flying.is_empty():
+		return
+	if stack.is_empty():
+		shake_t = 0.25
+		_say(looks.get(front.id, {}), "Make my burger first!")
+		return
+	var score: Dictionary = front.order.score(stack.layers, stack.patty_results)
+	var res: Dictionary = queue.serve_front(score)
+	var bonus: int = day.record_serve(res)
+	var look: Dictionary = looks.get(front.id, {"x": _queue_x(0)})
+	looks.erase(front.id)
+	look.leaving = true
+	look.leave_t = 0.0
+	look.happy = res.mistakes == 0
+	flying = {"layers": stack.layers.duplicate(), "patty_results": stack.patty_results.duplicate(),
+			"t": 0.0, "to": _customer_head(look.x, 1.0) + Vector2(0, 90)}
+	leavers.append({"c": front, "look": look})
+	stack.clear()
+	layer_age = [9.0]
+	# Feedback.
+	var head := _customer_head(look.x, 1.0)
+	add_child(Fx.burst_sparkle(head, res.perfect))
+	_float(head + Vector2(40, -30), "+Rs %d" % res.price, COL_MUSTARD)
+	if res.tip > 0:
+		_float(head + Vector2(40, 10), "Tip +%d" % res.tip, COL_PICKLE, 0.15)
+	if bonus > 0:
+		_float(head + Vector2(-20, 50), "Combo x%d  +%d" % [day.combo, bonus], Color(1.0, 0.55, 0.2), 0.3)
+	if res.perfect:
+		_say(look, "Perfect! Wah!" if not front.vip else "Shaandaar! Worth it.")
+	elif res.mistakes == 0:
+		_say(look, "Tasty, thanks!")
+	elif res.mistakes == 1:
+		_say(look, "Close, but not my order.")
+	else:
+		_say(look, "That's not what I asked for!")
+
+
+func _bin_burger() -> void:
+	if stack.is_empty() or not flying.is_empty():
+		return
+	stack.clear()
+	layer_age = [9.0]
+	day.record_waste()
+	add_child(Fx.burst_smoke(_bin_pos(), 50.0))
+
+
+# ---------- updates ----------
+
+func _update_grill(delta: float) -> void:
 	var r := _patty_radius()
 	var centers := _slot_centers()
 	for i in GRILL_SLOTS:
@@ -126,115 +332,45 @@ func _process(delta: float) -> void:
 		smoke[i].emitting = scorching
 		smoke[i].color = Color(0.15, 0.12, 0.1, 0.75) if p.is_burnt() else Color(0.45, 0.45, 0.45, 0.55)
 		spark_timer[i] -= delta
-		if spark_timer[i] <= 0.0 and not p.is_burnt():
+		if spark_timer[i] <= 0.0 and not p.is_burnt() and delta > 0.0:
 			sparks[i].restart()
 			spark_timer[i] = randf_range(0.35, 1.1)
-	_update_build(delta)
-	_update_customer(delta)
-	for f in floaters:
-		f.t += delta
-	floaters = floaters.filter(func(f): return f.t < 1.2)
-	queue_redraw()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	var mb := event as InputEventMouseButton
-	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+func _update_flying(delta: float) -> void:
+	if flying.is_empty():
 		return
-	var pos: Vector2 = make_input_local(mb).position
-	var r := _patty_radius()
-	var centers := _slot_centers()
-	for i in GRILL_SLOTS:
-		if pos.distance_to(centers[i]) <= r * 1.35:
-			_tap_slot(i)
-			get_viewport().set_input_as_handled()
-			return
+	flying.t += delta
+	if flying.t >= SERVE_TIME:
+		flying = {}
 
 
-func _tap_slot(i: int) -> void:
-	var c: Vector2 = _slot_centers()[i]
-	var p = slots[i]
-	if p == null:
-		slots[i] = Patty.new()
-		add_child(Fx.burst_sizzle(c, _patty_radius()))
+func _update_customers(delta: float) -> void:
+	for i in queue.customers.size():
+		var c: Dictionary = queue.customers[i]
+		if not looks.has(c.id):
+			continue
+		var look: Dictionary = looks[c.id]
+		look.x = lerpf(look.x, _queue_x(i), minf(delta * 4.0, 1.0))
+		look.line_t = maxf(look.line_t - delta, 0.0)
+	for l in leavers:
+		var look: Dictionary = l.look
+		look.leave_t += delta
+		look.line_t = maxf(look.line_t - delta, 0.0)
+		if look.leave_t > 0.6:
+			look.x -= delta * _size().x * 1.3
+	leavers = leavers.filter(func(l): return l.look.x > -200.0)
+
+
+func _say(look: Dictionary, line: String) -> void:
+	if look.is_empty():
 		return
-	if p.is_burnt():
-		slots[i] = null
-		binned += 1
-		add_child(Fx.burst_smoke(c, _patty_radius()))
-		_say("Burnt, into the bin!")
-		return
-	if not p.flipped:
-		p.flip()
-		flip_anim[i] = 0.25
-		add_child(Fx.burst_sizzle(c, _patty_radius()))
-		return
-	if building:
-		_finish_build()
-	var res: int = p.result()
-	slots[i] = null
-	add_child(Fx.burst_sizzle(c, _patty_radius()))
-	building = true
-	build_t = 0.0
-	build_result = res
+	look.line = line
+	look.line_t = 1.6
 
 
-# ---------- burger building and the customer ----------
-
-func _build_total_time() -> float:
-	return LAYER_DELAY * LAYERS.size() + 0.25 + HANDOVER_TIME
-
-
-func _update_build(delta: float) -> void:
-	if not building:
-		return
-	build_t += delta
-	if build_t >= _build_total_time():
-		_finish_build()
-
-
-func _finish_build() -> void:
-	building = false
-	served += 1
-	var pay := Patty.payout(build_result)
-	rupees += pay
-	var target := _customer_mouth()
-	add_child(Fx.burst_sparkle(target, build_result == Patty.Result.PERFECT))
-	floaters.append({"t": 0.0, "pos": target + Vector2(60, -40), "text": "+Rs %d" % pay})
-	match build_result:
-		Patty.Result.PERFECT:
-			_say("Perfect! Wah!")
-		Patty.Result.GOOD:
-			_say("Tasty, thanks!")
-		Patty.Result.RAW:
-			_say("Hmm, a bit raw...")
-		_:
-			_say("Thanks")
-	cust_leaving = true
-	cust_leave_t = 0.0
-
-
-func _new_customer() -> void:
-	cust_head = randi() % TEX_HEADS.size()
-	cust_shirt = SHIRTS[randi() % SHIRTS.size()]
-	cust_enter = 0.0
-	cust_leaving = false
-	cust_line = ""
-
-
-func _say(line: String) -> void:
-	cust_line = line
-	cust_line_t = 1.4
-
-
-func _update_customer(delta: float) -> void:
-	cust_line_t = maxf(cust_line_t - delta, 0.0)
-	if cust_leaving:
-		cust_leave_t += delta
-		if cust_leave_t > 1.3:
-			_new_customer()
-	else:
-		cust_enter = minf(cust_enter + delta * 1.6, 1.0)
+func _float(pos: Vector2, text: String, col: Color, delay := 0.0) -> void:
+	floaters.append({"t": -delay, "pos": pos, "text": text, "col": col})
 
 
 # ---------- layout ----------
@@ -243,14 +379,22 @@ func _size() -> Vector2:
 	return get_viewport_rect().size
 
 
+func _awning_h() -> float:
+	return _size().x * TEX_AWNING.get_height() / TEX_AWNING.get_width()
+
+
 func _counter_top() -> float:
 	return _size().y * 0.40
 
 
+func _tray_top() -> float:
+	return _size().y * 0.60
+
+
 func _grill_rect() -> Rect2:
 	var s := _size()
-	var top := s.y * 0.60
-	return Rect2(Vector2(18, top), Vector2(s.x - 36, s.y - top - 26))
+	var top := s.y * 0.70
+	return Rect2(Vector2(18, top), Vector2(s.x - 36, s.y - top - 22))
 
 
 func _patty_radius() -> float:
@@ -263,27 +407,55 @@ func _slot_centers() -> Array:
 	var out := []
 	for i in GRILL_SLOTS:
 		var x := g.position.x + g.size.x * (i + 0.5) / GRILL_SLOTS
-		out.append(Vector2(x, g.position.y + g.size.y * 0.56))
+		out.append(Vector2(x, g.position.y + g.size.y * 0.52))
 	return out
+
+
+func _tray_rect(i: int) -> Rect2:
+	var s := _size()
+	var cell := s.x / tray_ids.size()
+	var h := s.y * 0.10 - 8
+	return Rect2(Vector2(cell * i + 4, _tray_top() + 4), Vector2(cell - 8, h))
 
 
 func _board_center() -> Vector2:
 	var s := _size()
-	return Vector2(s.x * 0.5, _counter_top() + (s.y * 0.60 - _counter_top()) * 0.62)
+	return Vector2(s.x * 0.5, _counter_top() + (_tray_top() - _counter_top()) * 0.66)
 
 
-func _customer_pos() -> Vector2:
-	# Bottom centre of the customer, standing behind the counter.
+func _bell_pos() -> Vector2:
+	return Vector2(_size().x * 0.89, _board_center().y - 6)
+
+
+func _bin_pos() -> Vector2:
+	return Vector2(_size().x * 0.11, _board_center().y - 6)
+
+
+func _queue_x(i: int) -> float:
+	return _size().x * float(QUEUE_X[mini(i, QUEUE_X.size() - 1)])
+
+
+func _bubble_top() -> float:
+	return 122.0
+
+
+func _cust_h() -> float:
+	return _size().y * 0.15
+
+
+func _customer_head(x: float, _k: float) -> Vector2:
+	return Vector2(x, _counter_top() - _cust_h() * 0.95)
+
+
+func _front_rect() -> Rect2:
+	var x := _queue_x(0)
+	var w := _size().x * 0.28
+	return Rect2(x - w * 0.5, _awning_h(), w, _counter_top() - _awning_h())
+
+
+func _button_rect() -> Rect2:
 	var s := _size()
-	var x := lerpf(-s.x * 0.25, s.x * 0.28, _ease_out(cust_enter))
-	if cust_leaving and cust_leave_t > 0.6:
-		x += (cust_leave_t - 0.6) * s.x * 1.4
-	return Vector2(x, _counter_top() + 6)
-
-
-func _customer_mouth() -> Vector2:
-	var p := _customer_pos()
-	return p + Vector2(0, -_size().y * 0.12)
+	return Rect2(s.x * 0.5 - 170, s.y * 0.5 + 250, 340, 96)
 
 
 # ---------- drawing ----------
@@ -291,13 +463,29 @@ func _customer_mouth() -> Vector2:
 func _draw() -> void:
 	var s := _size()
 	_draw_street(s)
-	_draw_customer(s)
+	for l in leavers:
+		_draw_customer(l.c, l.look, false)
+	for i in range(queue.customers.size() - 1, -1, -1):
+		var c: Dictionary = queue.customers[i]
+		if looks.has(c.id):
+			_draw_customer(c, looks[c.id], i == 0)
+	for l in leavers:
+		_draw_line(l.look)
+	for c in queue.customers:
+		if looks.has(c.id):
+			_draw_line(looks[c.id])
 	_draw_counter(s)
+	_draw_board()
+	_draw_tray(s)
 	_draw_cart(s)
 	_draw_grill()
-	_draw_burger_on_board()
 	_draw_awning_and_hud(s)
 	_draw_floaters()
+	match state:
+		State.INTRO:
+			_draw_intro(s)
+		State.SUMMARY:
+			_draw_summary(s)
 
 
 func _ease_out(t: float) -> float:
@@ -308,6 +496,11 @@ func _tex_w(tex: Texture2D, rect_w: float, top_left: Vector2, col := Color.WHITE
 	# Draws a texture at a given width, keeping its aspect ratio.
 	var h := rect_w * tex.get_height() / tex.get_width()
 	draw_texture_rect(tex, Rect2(top_left, Vector2(rect_w, h)), false, col)
+
+
+func _tex_c(tex: Texture2D, center: Vector2, w: float, col := Color.WHITE) -> void:
+	var h := w * tex.get_height() / tex.get_width()
+	draw_texture_rect(tex, Rect2(center - Vector2(w, h) * 0.5, Vector2(w, h)), false, col)
 
 
 func _text(pos: Vector2, text: String, size: int, col: Color, width := -1.0,
@@ -333,67 +526,159 @@ func _draw_street(s: Vector2) -> void:
 	_tex_w(TEX_STREET, s.x, Vector2(0, top))
 
 
-func _draw_customer(s: Vector2) -> void:
-	var base := _customer_pos()
-	var h := s.y * 0.20
-	var bob := sin(clock * 3.0) * 3.0
-	var alpha := 1.0
+## Draws layers bottom-up with `base` at the bottom centre. `ages` (optional)
+## gives seconds since each layer landed, for the drop-in animation.
+func _draw_layers(base: Vector2, w: float, layers: Array, ages: Array = [],
+		patty_results: Array = [], col := Color.WHITE, gap := 0.0) -> void:
+	var ing := Balance.ingredients()
+	var k := w / 512.0
+	var y := base.y
+	var patty_i := 0
+	for li in layers.size():
+		var id: String = layers[li]
+		var tex: Texture2D = tex_layer.get(id)
+		if tex == null:
+			continue
+		var h := w * tex.get_height() / tex.get_width()
+		var bottom: float = y + float(ing[id].sink) * k
+		var off := 0.0
+		if li < ages.size():
+			off = (1.0 - _ease_out(ages[li] / LAYER_DROP)) * -120.0
+		var tint := col
+		if id == "patty":
+			if patty_i < patty_results.size():
+				match int(patty_results[patty_i]):
+					Patty.Result.RAW:
+						tint = col * Color(1.0, 0.72, 0.72)
+					Patty.Result.BURNT:
+						tint = col * Color(0.35, 0.3, 0.3)
+			patty_i += 1
+		draw_texture_rect(tex, Rect2(base.x - w * 0.5, bottom - h + off, w, h), false, tint)
+		y -= float(ing[id].step) * k + gap
+
+
+func _draw_customer(c: Dictionary, look: Dictionary, is_front: bool) -> void:
+	var h := _cust_h()
+	var base := Vector2(look.x, _counter_top() + 6)
+	var frac: float = c.patience / maxf(c.max_patience, 0.01)
+	var bob := sin(clock * 3.0 + float(c.id)) * 3.0
+	var shake := 0.0
+	if not look.leaving and frac < 0.3:
+		shake = sin(clock * 30.0) * 3.0
 	var body_w := h * 0.95
 	var head_w := h * 0.62
 	var body_h := body_w * TEX_BODY.get_height() / TEX_BODY.get_width()
 	var body_top := base.y - body_h
-	_tex_w(TEX_BODY, body_w, Vector2(base.x - body_w * 0.5, body_top + bob), Color(cust_shirt, alpha))
-	var head: Texture2D = TEX_HEADS[cust_head]
+	_tex_w(TEX_BODY, body_w, Vector2(base.x - body_w * 0.5, body_top + bob), SHIRTS[int(c.shirt) % SHIRTS.size()])
+	var head: Texture2D = TEX_HEADS[int(c.head) % TEX_HEADS.size()]
 	var head_h := head_w * head.get_height() / head.get_width()
-	var happy_hop := 0.0
-	if cust_leaving and cust_leave_t < 0.6:
-		happy_hop = -absf(sin(cust_leave_t * 10.0)) * 14.0
-	_tex_w(head, head_w, Vector2(base.x - head_w * 0.5, body_top - head_h * 0.78 + bob + happy_hop), Color(1, 1, 1, alpha))
-	if cust_enter >= 1.0 and not cust_leaving and cust_line_t <= 0.0:
-		_draw_order_bubble(Vector2(base.x + body_w * 0.45, body_top - head_h * 0.75))
-	if cust_line_t > 0.0 and cust_line != "":
-		var a := clampf(cust_line_t / 0.4, 0.0, 1.0)
-		var w := 260.0
-		var r := Rect2(base.x + body_w * 0.45, body_top - head_h * 0.75, w, 56)
-		r.position.x = minf(r.position.x, s.x - w - 12)
+	var hop := 0.0
+	if look.leaving and look.happy and look.leave_t < 0.6:
+		hop = -absf(sin(look.leave_t * 10.0)) * 14.0
+	var head_top := body_top - head_h * 0.78 + bob + hop
+	_tex_w(head, head_w, Vector2(base.x - head_w * 0.5 + shake, head_top))
+	if c.vip:
+		_tex_c(TEX_CROWN, Vector2(base.x + shake, head_top + 4), head_w * 0.55)
+	if not look.leaving:
+		_draw_order_bubble(c, Vector2(base.x, head_top - 6), frac, is_front)
+
+
+
+func _draw_line(look: Dictionary) -> void:
+	var h := _cust_h()
+	var head_top := _counter_top() - h * 1.35
+	var base := Vector2(look.x, 0)
+	if look.line_t > 0.0 and look.line != "":
+		var a := clampf(look.line_t / 0.4, 0.0, 1.0)
+		var w := 300.0
+		var r := Rect2(base.x - w * 0.5, head_top - 60, w, 50)
+		r.position.x = clampf(r.position.x, 8, _size().x - w - 8)
+		r.position.y = maxf(r.position.y, _bubble_top())
 		_panel(r, Color(1, 1, 1, 0.95 * a), Color(COL_INK, a), 22, 3)
-		_text(r.position + Vector2(0, 38), cust_line, 26, Color(COL_INK, a), w, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(r.position + Vector2(0, 34), look.line, 24, Color(COL_INK, a), w, HORIZONTAL_ALIGNMENT_CENTER)
 
 
-func _draw_order_bubble(at: Vector2) -> void:
-	var s := _size()
-	var w := minf(270.0, s.x - at.x - 12)
-	var r := Rect2(at, Vector2(w, 118))
-	_panel(r, Color.WHITE, COL_INK, 22, 3)
-	draw_colored_polygon(PackedVector2Array([at + Vector2(10, 90), at + Vector2(-22, 112), at + Vector2(34, 100)]), Color.WHITE)
-	var icon := 84.0
-	draw_texture_rect(TEX_BURGER_ICON, Rect2(at + Vector2(12, 17), Vector2(icon, icon)), false)
-	_text(at + Vector2(icon + 18, 50), "1 Burger", 28, COL_INK)
-	_text(at + Vector2(icon + 18, 86), "please!", 24, Color(COL_INK, 0.7))
+func _draw_order_bubble(c: Dictionary, bottom_center: Vector2, frac: float, is_front: bool) -> void:
+	var w := 196.0 if is_front else 168.0
+	var h := 150.0 if is_front else 128.0
+	var r := Rect2(bottom_center.x - w * 0.5, bottom_center.y - h, w, h)
+	r.position.y = maxf(r.position.y, _bubble_top())
+	r.position.x = clampf(r.position.x, 4, _size().x - w - 4)
+	var border := COL_MUSTARD if is_front else COL_INK
+	if frac < 0.3 and fmod(clock, 0.5) < 0.25:
+		border = COL_RED
+	_panel(r, Color.WHITE, border, 18, 5 if is_front else 3)
+	var order = c.order
+	# Exploded view, so every topping can be read at a glance.
+	var gap := 7.0 if order.layers.size() <= 5 else 4.0
+	_draw_layers(Vector2(r.get_center().x, r.end.y - 24), w * 0.62, order.layers, [], [], Color.WHITE, gap)
+	# Patience bar along the bottom edge.
+	var bar := Rect2(r.position.x + 12, r.end.y - 16, w - 24, 8)
+	draw_rect(bar, Color(0, 0, 0, 0.15))
+	var col := COL_PICKLE.lerp(COL_MUSTARD, clampf((0.7 - frac) / 0.4, 0.0, 1.0))
+	if frac < 0.3:
+		col = COL_RED
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(frac, 0.0, 1.0), bar.size.y)), col)
+	if is_front:
+		_text(Vector2(r.position.x, r.position.y + 22), order.name, 18, Color(COL_INK, 0.8), w, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_counter(s: Vector2) -> void:
 	var top := _counter_top()
-	var h := s.y * 0.60 - top + 10
-	draw_texture_rect(TEX_COUNTER, Rect2(0, top, s.x, h), false)
+	draw_texture_rect(TEX_COUNTER, Rect2(0, top, s.x, _tray_top() - top + 10), false)
 	var bc := _board_center()
-	var bw := s.x * 0.62
+	var bw := s.x * 0.58
 	var bh := bw * TEX_BOARD.get_height() / TEX_BOARD.get_width()
 	draw_texture_rect(TEX_BOARD, Rect2(bc - Vector2(bw * 0.5, bh * 0.5), Vector2(bw, bh)), false)
-	var hint := "Tap the grill to cook a patty"
-	for p in slots:
-		if p != null:
-			hint = "Flip when the edge browns, then serve"
-			break
-	_text(Vector2(0, s.y * 0.60 - 14), hint, 24, Color(COL_INK, 0.75), s.x, HORIZONTAL_ALIGNMENT_CENTER)
+	var ring := 1.0 + 0.06 * sin(clock * 6.0)
+	var can_serve: bool = state == State.PLAY and not stack.is_empty() and not queue.is_empty()
+	if can_serve and stack.is_closed():
+		draw_circle(_bell_pos(), 58.0 * ring, Color(COL_MUSTARD, 0.35))
+	_tex_c(TEX_BELL, _bell_pos(), 100.0)
+	_tex_c(TEX_BIN, _bin_pos(), 92.0)
+
+
+func _draw_board() -> void:
+	var bc := _board_center()
+	var w := _size().x * 0.34
+	var shake := Vector2(sin(shake_t * 60.0) * 8.0 * (shake_t / 0.25), 0)
+	_draw_layers(bc + Vector2(0, 14) + shake, w, stack.layers, layer_age, stack.patty_results)
+	if not flying.is_empty():
+		var e := _ease_out(flying.t / SERVE_TIME)
+		var pos: Vector2 = (bc + Vector2(0, 14)).lerp(flying.to, e)
+		_draw_layers(pos, w * lerpf(1.0, 0.5, e), flying.layers, [], flying.patty_results)
+	if state == State.PLAY and stack.is_empty() and flying.is_empty():
+		var hint := "Cook a patty, then tap it onto the bun"
+		for p in slots:
+			if p != null and p.ready_to_serve():
+				hint = "Tap the cooked patty to add it"
+		_text(Vector2(0, _tray_top() - 10), hint, 22, Color(COL_INK, 0.75), _size().x, HORIZONTAL_ALIGNMENT_CENTER)
+	elif state == State.PLAY and stack.is_closed():
+		_text(Vector2(0, _tray_top() - 10), "Ring the bell to serve!", 22, Color(COL_INK, 0.75), _size().x, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _draw_tray(s: Vector2) -> void:
+	draw_rect(Rect2(0, _tray_top(), s.x, s.y * 0.10 + 4), Color(0.80, 0.83, 0.86))
+	draw_rect(Rect2(0, _tray_top(), s.x, 6), Color(0.93, 0.95, 0.97))
+	for i in tray_ids.size():
+		var id: String = tray_ids[i]
+		var r := _tray_rect(i)
+		var locked := not unlocked_layers.has(id)
+		var col := Color(1, 1, 1, 0.35) if locked else Color.WHITE
+		draw_texture_rect(TEX_TRAY, r, false, col)
+		var tex: Texture2D = tex_layer[id]
+		for j in 3:
+			_tex_c(tex, r.get_center() + Vector2((j - 1) * 6.0, 6.0 - j * 9.0), r.size.x * 0.86, col)
+		if locked:
+			_text(Vector2(r.position.x, r.end.y - 10), "locked", 18, Color(COL_INK, 0.7), r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_cart(s: Vector2) -> void:
-	var top := s.y * 0.60 - 8
+	var top := _grill_rect().position.y - 8
 	draw_rect(Rect2(0, top, s.x, s.y - top), COL_DARK_RED)
-	draw_rect(Rect2(0, top, s.x, 10), Color(0.85, 0.88, 0.9))
+	draw_rect(Rect2(0, top, s.x, 8), Color(0.85, 0.88, 0.9))
 	for i in range(0, int(s.x), 60):
-		draw_rect(Rect2(i, s.y - 18, 30, 18), COL_RED)
+		draw_rect(Rect2(i, s.y - 16, 30, 16), COL_RED)
 
 
 func _draw_grill() -> void:
@@ -419,7 +704,6 @@ func _draw_patty(i: int, p, c: Vector2, r: float) -> void:
 	if flip_anim[i] > 0.0:
 		squash = absf(cos((1.0 - flip_anim[i] / 0.25) * PI))
 	var pc := c + jitter
-	# Shadow, then the edge (the side on the grill), then the side facing up.
 	draw_set_transform(pc, 0.0, Vector2(1.0, maxf(squash, 0.08)))
 	draw_circle(Vector2(6, 10), r * 1.02, Color(0, 0, 0, 0.35))
 	draw_circle(Vector2.ZERO, r, _doneness_color(p.bottom))
@@ -434,7 +718,7 @@ func _draw_patty(i: int, p, c: Vector2, r: float) -> void:
 		draw_texture_rect(TEX_PATTY_BURNT, rect, false, Color(1, 1, 1, clampf(t - Patty.COOKED, 0.0, 1.0)))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# Doneness meter for the side on the grill: the green zone is perfect.
-	var bar := Rect2(c.x - r, c.y - r - 40, r * 2, 18)
+	var bar := Rect2(c.x - r, c.y - r - 34, r * 2, 18)
 	_panel(bar.grow(3), Color(0, 0, 0, 0.55), Color(1, 1, 1, 0.6), 10, 2)
 	var px := bar.size.x / Patty.BURNT
 	draw_rect(Rect2(bar.position.x + Patty.COOKED * px, bar.position.y,
@@ -450,105 +734,115 @@ func _draw_patty(i: int, p, c: Vector2, r: float) -> void:
 		label = "FLIP!"
 		col = COL_MUSTARD
 	elif p.ready_to_serve():
-		label = "SERVE!"
+		label = "READY!"
 		col = COL_PICKLE
 	if label != "":
 		var pulse := 0.8 + 0.2 * sin(clock * 10.0)
-		var size := int(38 * (1.0 + 0.06 * sin(clock * 10.0)))
-		_text(Vector2(c.x - r * 1.4, c.y + r + 50), label, size, Color(col, pulse), r * 2.8,
+		var size := int(32 * (1.0 + 0.06 * sin(clock * 10.0)))
+		_text(Vector2(c.x - r * 1.4, c.y + r + 34), label, size, Color(col, pulse), r * 2.8,
 				HORIZONTAL_ALIGNMENT_CENTER, 8, Color(0, 0, 0, 0.8 * pulse))
 
 
-func _draw_burger_on_board() -> void:
-	var bc := _board_center()
-	var w := _size().x * 0.40
-	var k := w / 512.0
-	var base := bc + Vector2(0, 10)
-	var shown := 1
-	var drop_offset := []
-	var hand := 0.0
-	if building:
-		var settle := LAYER_DELAY * LAYERS.size() + 0.25
-		shown = LAYERS.size()
-		for li in LAYERS.size():
-			var start := (li - 1) * LAYER_DELAY
-			if li == 0:
-				drop_offset.append(0.0)
-				continue
-			if build_t < start:
-				shown = mini(shown, li)
-			var d := clampf((build_t - start) / LAYER_DELAY, 0.0, 1.0)
-			drop_offset.append((1.0 - _ease_out(d)) * -140.0)
-		hand = clampf((build_t - settle) / HANDOVER_TIME, 0.0, 1.0)
-	else:
-		drop_offset.append(0.0)
-	# Hand-over: slide and shrink toward the customer.
-	var target := _customer_mouth() + Vector2(0, 40)
-	var e := _ease_out(hand)
-	var pos := base.lerp(target, e)
-	var sc := lerpf(1.0, 0.55, e)
-	_draw_burger(pos, w * sc, shown, drop_offset, k * sc)
-
-
-func _draw_burger(base: Vector2, w: float, shown: int, drop_offset: Array, k: float) -> void:
-	var y := base.y
-	for li in shown:
-		var layer: Array = LAYERS[li]
-		var tex := _layer_tex(layer[0])
-		var h := w * tex.get_height() / tex.get_width()
-		var bottom: float = y + float(layer[1]) * k
-		var off: float = drop_offset[li] if li < drop_offset.size() else 0.0
-		var col := Color.WHITE
-		if layer[0] == "patty" and build_result == Patty.Result.RAW:
-			col = Color(1.0, 0.72, 0.72)
-		draw_texture_rect(tex, Rect2(base.x - w * 0.5, bottom - h + off, w, h), false, col)
-		y -= float(layer[2]) * k
-
-
-func _layer_tex(name: String) -> Texture2D:
-	match name:
-		"bun_bottom":
-			return TEX_BUN_BOTTOM
-		"patty":
-			return TEX_PATTY_SIDE
-		"cheese":
-			return TEX_CHEESE
-		"lettuce":
-			return TEX_LETTUCE
-		"tomato":
-			return TEX_TOMATO
-		_:
-			return TEX_BUN_TOP
-
-
 func _draw_awning_and_hud(s: Vector2) -> void:
-	var aw_h := s.x * TEX_AWNING.get_height() / TEX_AWNING.get_width()
-	draw_texture_rect(TEX_AWNING, Rect2(0, 0, s.x, aw_h), false)
-	if binned > 0:
-		_text(Vector2(12, _counter_top() + 104), "Binned %d" % binned, 22, Color(COL_INK, 0.7))
-	# Sign board on the awning.
-	var board_sign := Rect2(s.x * 0.5 - 190, 26, 380, 70)
+	draw_texture_rect(TEX_AWNING, Rect2(0, 0, s.x, _awning_h()), false)
+	var board_sign := Rect2(s.x * 0.5 - 150, 24, 300, 64)
 	_panel(board_sign, COL_RED, COL_MUSTARD, 20, 6)
-	_text(Vector2(board_sign.position.x, board_sign.position.y + 50), "BURGER ZONE", 42, Color.WHITE, board_sign.size.x,
+	_text(Vector2(board_sign.position.x, board_sign.position.y + 46), "BURGER ZONE", 36, Color.WHITE, board_sign.size.x,
 			HORIZONTAL_ALIGNMENT_CENTER, 8, COL_DARK_RED)
-	# Rupees and counts sit on the corners of the counter.
-	var y := _counter_top() + 26
-	var badge := Rect2(s.x - 176, y, 164, 52)
-	_panel(badge, Color(0, 0, 0, 0.6), COL_MUSTARD, 26, 3)
-	draw_circle(badge.position + Vector2(28, 26), 17, COL_MUSTARD)
-	draw_circle(badge.position + Vector2(28, 26), 11, Color(1.0, 0.88, 0.4))
-	_text(badge.position + Vector2(52, 37), "Rs %d" % rupees, 28, Color.WHITE)
-	var stats := Rect2(12, y, 150, 52)
-	_panel(stats, Color(0, 0, 0, 0.45), Color(1, 1, 1, 0.5), 26, 2)
-	_text(stats.position + Vector2(0, 35), "Served %d" % served, 24, Color.WHITE,
-			stats.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	# Day on the left of the sign, clock on the right.
+	var dr := Rect2(10, 30, 180, 52)
+	_panel(dr, Color(0, 0, 0, 0.55), Color(1, 1, 1, 0.6), 24, 2)
+	_text(dr.position + Vector2(0, 36), "Day %d" % day.day_number, 26, Color.WHITE, dr.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	var tr := Rect2(s.x - 190, 30, 180, 52)
+	var tl: float = maxf(day.time_left, 0.0)
+	var low: bool = state == State.PLAY and tl < 20.0
+	_panel(tr, Color(COL_RED, 0.85) if low else Color(0, 0, 0, 0.55), Color(1, 1, 1, 0.6), 24, 2)
+	var tl_text := "Closing" if state == State.PLAY and tl <= 0.0 else "%d:%02d" % [int(tl) / 60, int(tl) % 60]
+	_text(tr.position + Vector2(0, 36), tl_text, 26, Color.WHITE, tr.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	# Goal progress under the awning.
+	var gb := Rect2(s.x * 0.5 - 150, 94, 300, 22)
+	_panel(gb.grow(2), Color(0, 0, 0, 0.55), Color(1, 1, 1, 0.5), 12, 2)
+	var g: float = clampf(float(day.earnings) / maxf(day.goal(), 1.0), 0.0, 1.0)
+	draw_rect(Rect2(gb.position, Vector2(gb.size.x * g, gb.size.y)), Color(COL_PICKLE, 0.9))
+	_text(gb.position + Vector2(0, 18), "Rs %d / %d" % [day.earnings, day.goal()], 18, Color.WHITE, gb.size.x,
+			HORIZONTAL_ALIGNMENT_CENTER, 4, COL_INK)
+	# Rupees and combo sit on the counter corners.
+	var y := _counter_top() + 14
+	var badge := Rect2(s.x - 186, y, 174, 48)
+	_panel(badge, Color(0, 0, 0, 0.6), COL_MUSTARD, 24, 3)
+	draw_circle(badge.position + Vector2(26, 24), 15, COL_MUSTARD)
+	draw_circle(badge.position + Vector2(26, 24), 9, Color(1.0, 0.88, 0.4))
+	_text(badge.position + Vector2(48, 34), "Rs %d" % (int(save_data.rupees) + day.earnings), 26, Color.WHITE)
+	if day.combo >= 2:
+		var cb := Rect2(12, y, 150, 48)
+		var pulse := 1.0 + 0.05 * sin(clock * 8.0)
+		_panel(cb, Color(1.0, 0.55, 0.2, 0.9), Color.WHITE, 24, 3)
+		_text(cb.position + Vector2(0, 34), "Combo x%d" % day.combo, int(26 * pulse), Color.WHITE, cb.size.x,
+				HORIZONTAL_ALIGNMENT_CENTER, 4, COL_DARK_RED)
 
 
 func _draw_floaters() -> void:
 	for f in floaters:
-		var a := 1.0 - clampf(f.t / 1.2, 0.0, 1.0)
+		if f.t < 0.0:
+			continue
+		var a := 1.0 - clampf(f.t / 1.3, 0.0, 1.0)
 		var p: Vector2 = f.pos + Vector2(0, -f.t * 80.0)
-		_text(p, f.text, 40, Color(COL_MUSTARD, a), -1, HORIZONTAL_ALIGNMENT_LEFT, 8, Color(0, 0, 0, 0.8 * a))
+		_text(p, f.text, 36, Color(f.col, a), -1, HORIZONTAL_ALIGNMENT_LEFT, 8, Color(0, 0, 0, 0.8 * a))
+
+
+func _draw_card(s: Vector2, h: float) -> Rect2:
+	draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.55))
+	var r := Rect2(s.x * 0.5 - 300, s.y * 0.5 - h * 0.5, 600, h)
+	_panel(r, Color(1.0, 0.97, 0.9), COL_MUSTARD, 30, 8)
+	return r
+
+
+func _draw_intro(s: Vector2) -> void:
+	var r := _draw_card(s, 560 if not new_recipes.is_empty() else 380)
+	var x := r.position.x
+	_text(Vector2(x, r.position.y + 80), "Day %d" % day.day_number, 64, COL_RED, r.size.x, HORIZONTAL_ALIGNMENT_CENTER, 8, Color.WHITE)
+	_text(Vector2(x, r.position.y + 140), "Goal: Rs %d" % day.goal(), 36, COL_INK, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	var y := r.position.y + 190
+	if not new_recipes.is_empty():
+		_text(Vector2(x, y), "New on the menu!", 30, COL_TEAL, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		var n := mini(new_recipes.size(), 3)
+		for i in n:
+			var cx := r.position.x + r.size.x * (i + 0.5) / n
+			_draw_layers(Vector2(cx, y + 190), 150.0, new_recipes[i].layers)
+			_text(Vector2(cx - 150, y + 230), String(new_recipes[i].name), 26, COL_INK, 300, HORIZONTAL_ALIGNMENT_CENTER)
+		y += 250
+	var pulse := 0.6 + 0.4 * sin(clock * 4.0)
+	_text(Vector2(x, r.end.y - 40), "Tap to open the cart", 30, Color(COL_INK, pulse), r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _draw_summary(s: Vector2) -> void:
+	var r := _draw_card(s, 760)
+	var x := r.position.x
+	_text(Vector2(x, r.position.y + 72), "Day %d done!" % int(summary.day_number), 54, COL_RED, r.size.x,
+			HORIZONTAL_ALIGNMENT_CENTER, 8, Color.WHITE)
+	var stars := int(summary.stars)
+	for i in 3:
+		var tex := TEX_STAR if i < stars else TEX_STAR_EMPTY
+		var pop := 1.0 + 0.08 * sin(clock * 5.0 + i) if i < stars else 1.0
+		_tex_c(tex, Vector2(r.get_center().x + (i - 1) * 130, r.position.y + 170 - (16 if i == 1 else 0)), 110 * pop)
+	var lines := [
+		["Earned", "Rs %d" % int(summary.earnings)],
+		["Goal", "Rs %d" % int(summary.goal)],
+		["Tips", "Rs %d" % int(summary.tips)],
+		["Served", "%d  (%d perfect)" % [int(summary.served), int(summary.perfect)]],
+		["Best combo", "x%d" % int(summary.best_combo)],
+		["Customers lost", str(int(summary.lost))],
+		["Wasted", str(int(summary.wasted))],
+	]
+	var y := r.position.y + 290
+	for l in lines:
+		_text(Vector2(x + 60, y), l[0], 30, Color(COL_INK, 0.75))
+		_text(Vector2(x, y), l[1], 30, COL_INK, r.size.x - 60, HORIZONTAL_ALIGNMENT_RIGHT)
+		y += 46
+	_text(Vector2(x, y + 14), "Total: Rs %d" % int(save_data.rupees), 34, COL_TEAL, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	var b := _button_rect()
+	_panel(b, COL_PICKLE, Color(0.25, 0.45, 0.1), 40, 6)
+	_text(b.position + Vector2(0, 62), "Next day", 40, Color.WHITE, b.size.x, HORIZONTAL_ALIGNMENT_CENTER, 6, Color(0.25, 0.45, 0.1))
 
 
 func _doneness_color(d: float) -> Color:
