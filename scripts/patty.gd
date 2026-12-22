@@ -14,13 +14,17 @@ static var COOKED: float = Balance.num("patty.cooked")                # a side i
 static var PERFECT_LIMIT: float = Balance.num("patty.perfect_limit")  # and still perfect below here
 static var BURNT: float = Balance.num("patty.burnt")                  # and burnt from here
 
+## Doneness this close below a limit already counts as reaching it, so
+## frame-time rounding (4 s of 1/60 s ticks = 0.99999994) cannot cost a frame.
+const EPS := 0.0005
+
 var bottom := 0.0              # doneness of the side on the grill
 var top := 0.0                 # doneness of the side facing up
 var flipped := false
 
 
 func tick(delta: float) -> void:
-	bottom = minf(bottom + COOK_RATE * delta, BURNT + 0.5)
+	bottom = clampf(bottom + COOK_RATE * maxf(delta, 0.0), 0.0, BURNT + 0.5)
 
 
 func flip() -> void:
@@ -31,23 +35,28 @@ func flip() -> void:
 
 
 func is_burnt() -> bool:
-	return bottom >= BURNT or top >= BURNT
+	return bottom >= BURNT - EPS or top >= BURNT - EPS
 
 
-## True when the bottom side is cooked and should be flipped now.
+static func _cooked(d: float) -> bool:
+	return d >= COOKED - EPS
+
+
+## True when the side on the grill is cooked and the raw side is still up:
+## the only moment a flip is allowed.
 func wants_flip() -> bool:
-	return not flipped and bottom >= COOKED and bottom < BURNT
+	return _cooked(bottom) and not _cooked(top) and not is_burnt()
 
 
 ## True when both sides are cooked and the patty can come off.
 func ready_to_serve() -> bool:
-	return flipped and bottom >= COOKED and not is_burnt()
+	return _cooked(bottom) and _cooked(top) and not is_burnt()
 
 
 func result() -> int:
 	if is_burnt():
 		return Result.BURNT
-	if bottom < COOKED or top < COOKED:
+	if not _cooked(bottom) or not _cooked(top):
 		return Result.RAW
 	if bottom < PERFECT_LIMIT and top < PERFECT_LIMIT:
 		return Result.PERFECT
@@ -77,8 +86,3 @@ static func pay_factor(r: int) -> float:
 		Result.RAW:
 			key = "RAW"
 	return Balance.num("doneness_pay." + key)
-
-
-## Stage 1 shim for main.gd: rupees for one patty on a 40 rupee burger.
-static func payout(r: int) -> int:
-	return roundi(40.0 * pay_factor(r))

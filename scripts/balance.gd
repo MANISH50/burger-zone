@@ -42,3 +42,13 @@ static func num(path: String) -> float:
 			return 0.0
 		v = v[key]
 	return float(v)
+
+
+## True when balance.json has a value at this dotted path.
+static func has(path: String) -> bool:
+	var v: Variant = balance()
+	for key in path.split("."):
+		if typeof(v) != TYPE_DICTIONARY or not v.has(key):
+			return false
+		v = v[key]
+	return true

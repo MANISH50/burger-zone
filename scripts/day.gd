@@ -36,7 +36,7 @@ func is_open() -> bool:
 
 
 ## Books a CustomerQueue.serve_front() result. Returns the combo bonus paid.
-## A perfect serve grows the combo; a serve with mistakes breaks it.
+## A perfect serve grows the combo; any other serve breaks it.
 func record_serve(serve: Dictionary) -> int:
 	var price := int(serve.get("price", 0))
 	var tip := int(serve.get("tip", 0))
@@ -48,7 +48,8 @@ func record_serve(serve: Dictionary) -> int:
 		combo += 1
 		best_combo = maxi(best_combo, combo)
 		bonus = mini(int(Balance.num("combo.bonus_per_step")) * (combo - 1), int(Balance.num("combo.max_bonus")))
-	elif int(serve.get("mistakes", 0)) > 0:
+	else:
+		# The combo counts perfect burgers in a row: anything less breaks it.
 		combo = 0
 	earnings += price + tip + bonus
 	return bonus

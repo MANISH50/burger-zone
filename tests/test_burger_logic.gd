@@ -9,11 +9,12 @@ const Stack := preload("res://scripts/stack.gd")
 const P := Patty.Result.PERFECT
 
 
-func run(t) -> void:
+func run(t) -> bool:
 	_patty(t)
 	_menu(t)
 	_score(t)
 	_stack(t)
+	return true
 
 
 func _ids(entries: Array) -> Array:

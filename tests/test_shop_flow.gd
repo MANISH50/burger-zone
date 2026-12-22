@@ -43,10 +43,11 @@ func _count(events: Array, type: String) -> int:
 	return n
 
 
-func run(t) -> void:
+func run(t) -> bool:
 	_queue_tests(t)
 	_day_tests(t)
 	_save_tests(t)
+	return true
 
 
 func _queue_tests(t) -> void:

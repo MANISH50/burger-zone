@@ -3,6 +3,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://tests/run_tests.gd
 
 const Patty := preload("res://scripts/patty.gd")
+const Save := preload("res://scripts/save.gd")
 
 var failures := 0
 
@@ -23,10 +24,14 @@ func cook(p, seconds: float) -> void:
 
 
 func _init() -> void:
+	# Tests never touch a real save.
+	Save.default_path = "user://test_runner_save.json"
 	var only := OS.get_environment("TEST_ONLY")
 	if only == "":
 		_core_tests()
-	# Every tests/test_*.gd module has run(t) and calls t.check(cond, name).
+	# Every tests/test_*.gd module has run(t) -> bool, calls t.check(cond, name)
+	# and returns true at its end. A module that crashes part-way returns
+	# nothing, and that counts as a failure, so a crash can never pass.
 	# Set TEST_ONLY=test_name to run just one module.
 	var files := Array(DirAccess.get_files_at("res://tests"))
 	files.sort()
@@ -39,7 +44,11 @@ func _init() -> void:
 			if mod == null or not mod.can_instantiate():
 				check(false, "test module loads: " + f)
 				continue
-			mod.new().run(self)
+			var inst = mod.new()
+			if not inst.has_method("run"):
+				check(false, "test module has run(t): " + f)
+				continue
+			check(inst.run(self) == true, "test module finished: " + f)
 
 	if failures == 0:
 		print("All tests passed")
@@ -59,8 +68,8 @@ func _core_tests() -> void:
 	check(p.result() == Patty.Result.PERFECT, "flipping on time gives a perfect patty")
 
 	var late = Patty.new()
-	cook(late, 9.0)
-	check(late.is_burnt(), "a patty left 9 s on one side burns")
+	cook(late, Patty.BURNT / Patty.COOK_RATE + 0.5)
+	check(late.is_burnt(), "a patty left too long on one side burns")
 	check(late.result() == Patty.Result.BURNT, "a burnt patty scores as burnt")
 
 	var early = Patty.new()
@@ -69,8 +78,8 @@ func _core_tests() -> void:
 	cook(early, 4.5)
 	check(early.result() == Patty.Result.RAW, "flipping too early leaves one side raw")
 
-	check(Patty.payout(Patty.Result.PERFECT) > Patty.payout(Patty.Result.GOOD), "perfect pays more than good")
-	check(Patty.payout(Patty.Result.BURNT) == 0, "burnt pays nothing")
+	check(Patty.pay_factor(Patty.Result.PERFECT) > Patty.pay_factor(Patty.Result.GOOD), "perfect pays more than good")
+	check(Patty.pay_factor(Patty.Result.BURNT) == 0.0, "burnt pays nothing")
 
 	# Every piece of art imports as a texture.
 	var dir := DirAccess.open("res://art")

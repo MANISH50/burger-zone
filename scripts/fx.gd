@@ -47,7 +47,7 @@ static func _additive() -> CanvasItemMaterial:
 ## Soft white steam that rises off a cooking patty.
 static func make_steam() -> CPUParticles2D:
 	var p := CPUParticles2D.new()
-	p.amount = 18
+	p.amount = 10                  # kept low: big soft quads are costly on budget GPUs
 	p.lifetime = 1.6
 	p.texture = soft()
 	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
@@ -58,9 +58,9 @@ static func make_steam() -> CPUParticles2D:
 	p.initial_velocity_min = 30.0
 	p.initial_velocity_max = 70.0
 	p.scale_amount_min = 0.9
-	p.scale_amount_max = 1.6
-	p.scale_amount_curve = _grow(0.5, 1.8)
-	p.color = Color(1, 1, 1, 0.38)
+	p.scale_amount_max = 1.3
+	p.scale_amount_curve = _grow(0.5, 1.4)
+	p.color = Color(1, 1, 1, 0.45)
 	p.color_ramp = _fade(Color(1, 1, 1, 1), Color(1, 1, 1, 0))
 	p.emitting = false
 	return p
@@ -69,13 +69,13 @@ static func make_steam() -> CPUParticles2D:
 ## Grey smoke when a patty is close to burning, dark when it has burnt.
 static func make_smoke() -> CPUParticles2D:
 	var p := make_steam()
-	p.amount = 14
+	p.amount = 8
 	p.lifetime = 2.0
 	p.gravity = Vector2(0, -60)
-	p.scale_amount_min = 1.4
-	p.scale_amount_max = 2.4
-	p.scale_amount_curve = _grow(0.6, 2.0)
-	p.color = Color(0.45, 0.45, 0.45, 0.55)
+	p.scale_amount_min = 1.1
+	p.scale_amount_max = 1.8
+	p.scale_amount_curve = _grow(0.6, 1.6)
+	p.color = Color(0.45, 0.45, 0.45, 0.62)
 	return p
 
 

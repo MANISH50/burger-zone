@@ -3,7 +3,7 @@ extends SceneTree
 ## checked without a phone. Run under a display, for example in CI with xvfb:
 ##   godot --path . --rendering-driver opengl3 --resolution 720x1280 \
 ##         --fixed-fps 60 -s res://tests/screenshot.gd
-## Uses a throwaway save so it never touches a real one.
+## Uses its own save file, so it never touches a real one.
 
 const Save := preload("res://scripts/save.gd")
 
@@ -15,6 +15,7 @@ var out_dir := ""
 func _initialize() -> void:
 	out_dir = ProjectSettings.globalize_path("res://build/screenshots")
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	Save.default_path = "user://screenshot_save.json"
 	# Day 4, so VIPs, the menu card and most toppings show up.
 	Save.save_game({"version": 1, "day": 4, "rupees": 820, "best_stars": {}})
 	main = load("res://scenes/main.tscn").instantiate()
@@ -29,6 +30,8 @@ func _shot(name: String) -> void:
 
 func _process(_delta: float) -> bool:
 	frame += 1
+	main.paused = false             # a headless window may report lost focus
+	main.input_lock = 0.0
 	match frame:
 		40:
 			_shot("1_day_intro")

@@ -3,7 +3,7 @@
     "cook_rate": 0.25,
     "cooked": 1.0,
     "perfect_limit": 1.5,
-    "burnt": 2.0
+    "burnt": 2.5
   },
   "doneness_pay": {
     "PERFECT": 1.0,
@@ -12,31 +12,46 @@
     "BURNT": 0.0
   },
   "scoring": {
-    "penalty_per_mistake": 0.25,
+    "penalty_per_mistake": 0.4,
     "max_layers": 10
+  },
+  "grill": {
+    "slots": 2
   },
   "queue": {
     "max_waiting": 3,
     "first_customer_delay": 1.0,
     "spawn_interval_min": 7.0,
     "spawn_interval_max": 11.0,
-    "patience_min": 24.0,
-    "patience_max": 32.0,
-    "patience_per_layer": 2.0,
+    "patience_min": 34.0,
+    "patience_max": 44.0,
+    "patience_per_layer": 3.0,
     "tip_max_fraction": 0.5,
     "vip_chance": 0.12,
     "vip_from_day": 2,
     "vip_pay_multiplier": 2.0,
-    "vip_patience_multiplier": 0.7
+    "vip_patience_multiplier": 0.85,
+    "waiting_drain": 0.4
   },
   "combo": {
-    "bonus_per_step": 5,
-    "max_bonus": 40
+    "bonus_per_step": 2,
+    "max_bonus": 16
   },
   "day": {
     "length_seconds": 150,
-    "goal_base": 250,
-    "goal_per_day": 60,
-    "star_fractions": [1.0, 1.4, 1.8]
+    "goal_base": 150,
+    "goal_per_day": 25,
+    "star_fractions": [
+      1.0,
+      2.0,
+      3.5
+    ]
+  },
+  "timing": {
+    "max_frame_step": 0.1,
+    "serve_time": 0.45,
+    "layer_drop": 0.12,
+    "input_lock": 0.6,
+    "arrive_distance": 40.0
   }
 }
