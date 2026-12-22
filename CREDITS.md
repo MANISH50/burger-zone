@@ -10,6 +10,13 @@ images are used.
 Licence: CC0 1.0 Universal (public domain dedication),
 https://creativecommons.org/publicdomain/zero/1.0/
 
+Files: `awning.svg`, `bell.svg`, `bin.svg`, `board.svg`, `bun_bottom.svg`, `bun_top.svg`,
+`burger_icon.svg`, `cheese.svg`, `counter.svg`, `crown.svg`, `customer_body.svg`,
+`grill.svg`, `head_a.svg`, `head_b.svg`, `head_c.svg`, `head_d.svg`, `lettuce.svg`,
+`onion.svg`, `patty_burnt.svg`, `patty_cooked.svg`, `patty_raw.svg`, `patty_side.svg`,
+`sauce.svg`, `sparkle.svg`, `star.svg`, `star_empty.svg`, `street.svg`, `tomato.svg`,
+`tray_bin.svg`, and `icon.svg` in the project root.
+
 ## Effects
 Steam, smoke, grease sparks, puffs and the serve sparkle are particle effects built in code
 (`scripts/fx.gd`) with a generated soft-circle texture and `art/sparkle.svg`.
