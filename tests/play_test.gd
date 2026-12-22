@@ -82,6 +82,9 @@ func _play() -> void:
 	check(main.day.served == 0, "tapping the customer does not serve")
 	for id in main.queue.front().order.layers.slice(2):
 		await _tap_layer(id)
+	await _tap(main._board_center())
+	check(not main.stack.is_closed(), "tapping the burger takes the top bun off")
+	await _tap_layer("bun_top")
 	await _tap(main._bell_pos())
 	check(main.day.served == 1 and main.day.perfect == 1, "the bell serves a perfect burger")
 	var earned: int = main.day.earnings
@@ -103,9 +106,41 @@ func _play() -> void:
 	await _wait(1.0)
 	await _tap(main._button_rect().get_center())
 	check(main.state == main.State.INTRO and main.day.day_number == 2, "Next day opens day 2")
+	await _check_layout()
 	_clean()
 	print("Play test passed" if failures == 0 else "Play test failed")
 	quit(failures)
+
+
+## Orders and speech must fit on phones and tablets, for every recipe.
+func _check_layout() -> void:
+	for size in [Vector2i(720, 1280), Vector2i(720, 1600), Vector2i(960, 1280)]:
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+		root.size = size
+		await process_frame
+		check(main._size() == Vector2(size), "the screen is %s" % size)
+		var fits := true
+		var apart := true
+		var clear := true
+		var bubbles: Array = []
+		for i in 3:
+			bubbles.append(main._bubble_rect(main._queue_x(i), i == 0))
+		for i in 3:
+			var area: Rect2 = main._bubble_burger_rect(bubbles[i])
+			for r in main.Balance.menu():
+				var w: float = main._burger_fit(r.layers, area)
+				fits = fits and w > 70.0 and w * main._layers_height(r.layers, main.BUBBLE_GAP) <= area.size.y + 0.5
+				fits = fits and main._text_w(r.name, main.MIN_FONT) < bubbles[i].size.x - 12.0
+			if i > 0:
+				apart = apart and not bubbles[i - 1].intersects(bubbles[i])
+			for line in ["Close, but not my order.", "Shaandaar! Worth it."]:
+				var l: Rect2 = main._line_rect(main._queue_x(i), line)
+				clear = clear and l.position.x >= 0.0 and l.end.x <= size.x
+				for b in bubbles:
+					clear = clear and not b.intersects(l)
+		check(fits, "every recipe fits its order bubble at %s" % size)
+		check(apart, "order bubbles do not overlap at %s" % size)
+		check(clear, "speech stays on screen and off the orders at %s" % size)
 
 
 func _clean() -> void:

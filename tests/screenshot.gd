@@ -43,6 +43,11 @@ func _process(_delta: float) -> bool:
 				for e in main.queue.tick(12.0):
 					main._on_queue_event(e)
 			main.queue.customers[0].vip = true
+			# The tallest order, a worried face and an angry one.
+			var menu: Array = main.Balance.menu()
+			main.queue.customers[1].order = main.Order.from_recipe(menu[4])
+			main.queue.customers[1].patience *= 0.4
+			main.queue.customers[2].order = main.Order.from_recipe(menu[1])
 			main.queue.customers[2].patience *= 0.2
 			main._tap_slot(0)
 			main._tap_slot(1)
@@ -66,6 +71,13 @@ func _process(_delta: float) -> bool:
 			main._serve()
 		165:
 			_shot("4_served")
+		190:
+			# A wrong burger: the price cut is explained.
+			main._add_layer("patty", 1)
+			main._add_layer("bun_top")
+			main._serve()
+		212:
+			_shot("4b_wrong_order")
 		240:
 			main.day.time_left = 0.0
 			main.queue.open = false

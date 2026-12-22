@@ -48,6 +48,11 @@ const SHIRTS := [Color(0.10, 0.60, 0.62), Color(1.0, 0.79, 0.08), Color(0.50, 0.
 		Color(0.45, 0.40, 0.85), Color(0.95, 0.50, 0.30)]
 
 
+const WORRIED := 0.5            # patience share where a sweat drop shows
+const ANGRY := 0.25             # and where the customer shakes and fumes
+const BUBBLE_GAP := 0.08       # space between layers in an order, as a share of its width
+const MIN_FONT := 22            # smaller text is hard to read on a small phone
+
 enum State { INTRO, PLAY, SUMMARY }
 
 var state := State.INTRO
@@ -178,7 +183,7 @@ func _process(real_delta: float) -> void:
 	_update_customers(delta)
 	for f in floaters:
 		f.t += delta
-	floaters = floaters.filter(func(f): return f.t < 1.3)
+	floaters = floaters.filter(func(f): return f.t < f.life)
 	queue_redraw()
 
 
@@ -195,7 +200,7 @@ func _on_queue_event(e: Dictionary) -> void:
 		_say(look, "Too slow! I'm off.")
 		leavers.append({"c": c, "look": look})
 		looks.erase(c.id)
-		_float(_customer_head(look.x, 1.0), "Customer lost", Color(1.0, 0.45, 0.4))
+		_float(Vector2(look.x, _counter_top() + 90), "Customer lost", Color(1.0, 0.45, 0.4))
 
 
 # ---------- pause and Back ----------
@@ -258,6 +263,9 @@ func _tap_play(pos: Vector2) -> void:
 		return
 	if pos.distance_to(_bin_pos()) <= 70.0:
 		_bin_burger()
+		return
+	if _board_rect().has_point(pos):
+		_undo_layer()
 
 
 func _tap_slot(i: int) -> void:
@@ -271,7 +279,7 @@ func _tap_slot(i: int) -> void:
 		slots[i] = null
 		day.record_waste()
 		add_child(Fx.burst_smoke(c, _patty_radius()))
-		_float(c + Vector2(-60, -_patty_radius()), "Binned", Color(1.0, 0.45, 0.4))
+		_float(c + Vector2(0, -_patty_radius()), "Binned", Color(1.0, 0.45, 0.4))
 		return
 	if p.wants_flip():
 		p.flip()
@@ -280,7 +288,7 @@ func _tap_slot(i: int) -> void:
 		return
 	if not p.ready_to_serve():
 		shake_t = 0.25
-		_float(c + Vector2(-70, -_patty_radius()), "Not yet!" if not p.flipped else "Still raw!", Color.WHITE)
+		_float(c + Vector2(0, -_patty_radius()), "Not yet!" if not p.flipped else "Still raw!", Color.WHITE)
 		return
 	if not _add_layer("patty", p.result()):
 		return
@@ -290,7 +298,7 @@ func _tap_slot(i: int) -> void:
 
 func _tap_tray(id: String) -> void:
 	if not unlocked_layers.has(id):
-		_float(_tray_rect(tray_ids.find(id)).get_center() + Vector2(-80, -40), "Locked", Color(1, 1, 1, 0.9))
+		_float(_tray_rect(tray_ids.find(id)).get_center() + Vector2(0, -40), "Opens on day %d" % _unlock_day(id), Color.WHITE)
 		return
 	_add_layer(id)
 
@@ -308,11 +316,12 @@ func _serve() -> void:
 	if not flying.is_empty():
 		return
 	if front.is_empty():
-		_float(_bell_pos() + Vector2(-200, -70), "Nobody's waiting", Color.WHITE)
+		_float(_bell_pos() + Vector2(0, -70), "Nobody's waiting", Color.WHITE)
 		return
 	var look: Dictionary = looks.get(front.id, {})
 	if look.is_empty() or absf(look.x - _queue_x(0)) > Balance.num("timing.arrive_distance"):
-		return                          # still walking up to the counter
+		_float(_bell_pos() + Vector2(0, -70), "Still walking up", Color.WHITE)
+		return
 	if stack.is_empty():
 		shake_t = 0.25
 		_say(look, "Make my burger first!")
@@ -324,17 +333,21 @@ func _serve() -> void:
 	look.leave_t = 0.0
 	look.happy = res.mood == "perfect" or res.mood == "happy"
 	flying = {"layers": res.layers, "patty_results": res.patty_results,
-			"t": 0.0, "to": _customer_head(look.x, 1.0) + Vector2(0, 90)}
+			"t": 0.0, "to": Vector2(look.x, _counter_top() - 10)}
 	leavers.append({"c": front, "look": look})
 	# Feedback.
-	var head := _customer_head(look.x, 1.0)
 	if look.happy:
-		add_child(Fx.burst_sparkle(head, res.perfect))
-	_float(head + Vector2(40, -30), "+Rs %d" % res.price, COL_MUSTARD)
+		add_child(Fx.burst_sparkle(_customer_head(look.x), res.perfect))
+	floaters.clear()
+	# Money rises from the board, so it never covers the next order.
+	var at := Vector2(_board_center().x, _counter_top() + 110)
+	_float(at, "+Rs %d" % res.price, COL_MUSTARD)
+	if res.reason != "":
+		_float(at + Vector2(0, 44), res.reason, Color(1.0, 0.6, 0.5), 0.15, 28)
 	if res.tip > 0:
-		_float(head + Vector2(40, 10), "Tip +%d" % res.tip, COL_PICKLE, 0.15)
+		_float(at + Vector2(0, 44), "Tip +%d" % res.tip, COL_PICKLE, 0.15)
 	if res.bonus > 0:
-		_float(head + Vector2(-20, 50), "Combo x%d  +%d" % [day.combo, res.bonus], Color(1.0, 0.55, 0.2), 0.3)
+		_float(at + Vector2(0, 88), "Combo x%d  +%d" % [day.combo, res.bonus], Color(1.0, 0.55, 0.2), 0.3)
 	match res.mood:
 		"perfect":
 			_say(look, "Perfect! Wah!" if not front.vip else "Shaandaar! Worth it.")
@@ -350,9 +363,26 @@ func _serve() -> void:
 			_say(look, "Not what I asked for!")
 
 
-func _bin_burger() -> void:
-	if stack.is_empty() or not flying.is_empty():
+## Tapping the burger takes the last topping off again.
+func _undo_layer() -> void:
+	if not flying.is_empty() or stack.is_empty():
 		return
+	var id: String = stack.undo()
+	if id == "":
+		shake_t = 0.25
+		_float(_board_center() + Vector2(0, -90), "Use the bin for patties", Color.WHITE, 0.0, 28)
+		return
+	layer_age.pop_back()
+	_float(_board_center() + Vector2(0, -90), "%s off" % Balance.ingredients()[id].name, Color.WHITE, 0.0, 28)
+
+
+func _bin_burger() -> void:
+	if not flying.is_empty():
+		return
+	if stack.is_empty():
+		_float(_bin_pos() + Vector2(0, -70), "Nothing to bin", Color.WHITE, 0.0, 28)
+		return
+	_float(_bin_pos() + Vector2(0, -70), "Burger binned", Color(1.0, 0.45, 0.4), 0.0, 28)
 	stack.clear()
 	layer_age = [9.0]
 	day.record_waste()
@@ -416,12 +446,30 @@ func _update_customers(delta: float) -> void:
 func _say(look: Dictionary, line: String) -> void:
 	if look.is_empty():
 		return
+	# One line at a time, so speech never piles up.
+	for l in leavers:
+		l.look.line_t = 0.0
+	for id in looks:
+		looks[id].line_t = 0.0
 	look.line = line
 	look.line_t = 1.6
 
 
-func _float(pos: Vector2, text: String, col: Color, delay := 0.0) -> void:
-	floaters.append({"t": -delay, "pos": pos, "text": text, "col": col})
+## A short note that rises and fades, centred on `pos` and kept on screen.
+func _float(pos: Vector2, text: String, col: Color, delay := 0.0, size := 36) -> void:
+	var half := _text_w(text, size) * 0.5 + 8.0
+	pos.x = clampf(pos.x, half, maxf(_size().x - half, half))
+	floaters.append({"t": -delay, "pos": pos, "text": text, "col": col, "size": size,
+			"life": 1.3 if size >= 36 else 2.2})   # longer notes need more reading time
+
+
+## The day an ingredient first appears on the menu.
+func _unlock_day(id: String) -> int:
+	var first := 999
+	for r in Balance.menu():
+		if r.layers.has(id):
+			first = mini(first, int(r.unlock_day))
+	return first
 
 
 # ---------- layout ----------
@@ -431,7 +479,8 @@ func _size() -> Vector2:
 
 
 func _awning_h() -> float:
-	return _size().x * TEX_AWNING.get_height() / TEX_AWNING.get_width()
+	# Capped, so on a wide tablet it does not push the orders down.
+	return minf(_size().x * TEX_AWNING.get_height() / TEX_AWNING.get_width(), _size().y * 0.12)
 
 
 func _counter_top() -> float:
@@ -486,16 +535,51 @@ func _queue_x(i: int) -> float:
 	return _size().x * float(QUEUE_X[mini(i, QUEUE_X.size() - 1)])
 
 
+## Taps here take the last topping off.
+func _board_rect() -> Rect2:
+	var w := _size().x * 0.44
+	var top := _counter_top() + 70.0
+	return Rect2(_size().x * 0.5 - w * 0.5, top, w, _tray_top() - 34.0 - top)
+
+
 func _bubble_top() -> float:
-	return 122.0
+	return maxf(_awning_h() * 0.84, 126.0)
+
+
+func _bubble_rect(x: float, is_front: bool) -> Rect2:
+	var w := 208.0 if is_front else 196.0
+	var top := _bubble_top()
+	return Rect2(clampf(x - w * 0.5, 4, _size().x - w - 4), top, w, _head_top() - 10.0 - top)
+
+
+## Where the burger may be drawn inside a bubble: under the name, above the price.
+func _bubble_burger_rect(r: Rect2) -> Rect2:
+	return Rect2(r.position.x + 14, r.position.y + 34, r.size.x - 28, r.size.y - 34 - 36)
+
+
+## A customer's speech sits on their chest: under the face and clear of every order.
+func _line_rect(x: float, line: String) -> Rect2:
+	var w := _text_w(line, 24) + 36.0
+	return Rect2(clampf(x - w * 0.5, 8, maxf(_size().x - w - 8, 8)), _counter_top() - 62, w, 46)
 
 
 func _cust_h() -> float:
 	return _size().y * 0.15
 
 
-func _customer_head(x: float, _k: float) -> Vector2:
-	return Vector2(x, _counter_top() - _cust_h() * 0.95)
+func _head_h() -> float:
+	return _cust_h() * 0.62 * TEX_HEADS[0].get_height() / TEX_HEADS[0].get_width()
+
+
+## Top of a customer's head. The neck ends just inside the collar, which is
+## 38% down the shirt art.
+func _head_top() -> float:
+	var body_h := _cust_h() * 0.95 * TEX_BODY.get_height() / TEX_BODY.get_width()
+	return _counter_top() + 6.0 - body_h * 0.615 + 14.0 - _head_h() * 0.955
+
+
+func _customer_head(x: float) -> Vector2:
+	return Vector2(x, _head_top() + _head_h() * 0.5)
 
 
 func _summary_card() -> Rect2:
@@ -557,6 +641,10 @@ func _tex_c(tex: Texture2D, center: Vector2, w: float, col := Color.WHITE) -> vo
 	draw_texture_rect(tex, Rect2(center - Vector2(w, h) * 0.5, Vector2(w, h)), false, col)
 
 
+func _text_w(text: String, size: int) -> float:
+	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
+
 func _text(pos: Vector2, text: String, size: int, col: Color, width := -1.0,
 		align := HORIZONTAL_ALIGNMENT_LEFT, outline := 0, outline_col := COL_INK) -> void:
 	if outline > 0:
@@ -588,10 +676,25 @@ func _draw_street(s: Vector2) -> void:
 	_tex_w(TEX_STREET, s.x, Vector2(0, top))
 
 
+## Height of a drawn burger per pixel of width; the bubble uses it to fit any recipe.
+func _layers_height(layers: Array, gap: float) -> float:
+	var ing := Balance.ingredients()
+	var y := 0.0
+	var top := 0.0
+	for id in layers:
+		var tex: Texture2D = tex_layer.get(id)
+		if tex == null:
+			continue
+		top = maxf(top, y + (tex.get_height() - float(ing[id].sink)) / 512.0)
+		y += float(ing[id].step) / 512.0 + gap
+	return top
+
+
 ## Draws layers bottom-up with `base` at the bottom centre. `ages` (optional)
-## gives seconds since each layer landed, for the drop-in animation.
+## gives seconds since each layer landed, for the drop-in animation; `gap` is
+## extra space between layers as a share of `w`.
 func _draw_layers(base: Vector2, w: float, layers: Array, ages: Array = [],
-		patty_results: Array = [], col := Color.WHITE, gap := 0.0) -> void:
+		patty_results: Array = [], gap := 0.0) -> void:
 	var ing := Balance.ingredients()
 	var k := w / 512.0
 	var y := base.y
@@ -606,17 +709,17 @@ func _draw_layers(base: Vector2, w: float, layers: Array, ages: Array = [],
 		var off := 0.0
 		if li < ages.size():
 			off = (1.0 - _ease_out(ages[li] / layer_drop)) * -120.0
-		var tint := col
+		var tint := Color.WHITE
 		if id == "patty":
 			if patty_i < patty_results.size():
 				match int(patty_results[patty_i]):
 					Patty.Result.RAW:
-						tint = col * Color(1.0, 0.72, 0.72)
+						tint = Color(1.0, 0.72, 0.72)
 					Patty.Result.BURNT:
-						tint = col * Color(0.35, 0.3, 0.3)
+						tint = Color(0.35, 0.3, 0.3)
 			patty_i += 1
 		draw_texture_rect(tex, Rect2(base.x - w * 0.5, bottom - h + off, w, h), false, tint)
-		y -= float(ing[id].step) * k + gap
+		y -= float(ing[id].step) * k + gap * w
 
 
 func _draw_customer(c: Dictionary, look: Dictionary, is_front: bool) -> void:
@@ -625,7 +728,7 @@ func _draw_customer(c: Dictionary, look: Dictionary, is_front: bool) -> void:
 	var frac: float = c.patience / maxf(c.max_patience, 0.01)
 	var bob := sin(clock * 3.0 + float(c.id)) * 3.0
 	var shake := 0.0
-	if not look.leaving and frac < 0.3:
+	if not look.leaving and frac < ANGRY:
 		shake = sin(clock * 30.0) * 3.0
 	var body_w := h * 0.95
 	var head_w := h * 0.62
@@ -637,52 +740,73 @@ func _draw_customer(c: Dictionary, look: Dictionary, is_front: bool) -> void:
 	var hop := 0.0
 	if look.leaving and look.happy and look.leave_t < 0.6:
 		hop = -absf(sin(look.leave_t * 10.0)) * 14.0
-	var head_top := body_top - head_h * 0.78 + bob + hop
+	var head_top := _head_top() + bob + hop
 	_tex_w(head, head_w, Vector2(base.x - head_w * 0.5 + shake, head_top))
-	if c.vip:
-		_tex_c(TEX_CROWN, Vector2(base.x + shake, head_top + 4), head_w * 0.55)
-	if not look.leaving:
-		_draw_order_bubble(c, Vector2(base.x, head_top - 6), frac, is_front)
+	if look.leaving:
+		if c.vip:
+			_tex_c(TEX_CROWN, Vector2(base.x, head_top + 4), head_w * 0.55)
+		return
+	_draw_impatience(Vector2(base.x + shake, head_top + head_h * 0.5), head_w * 0.5, frac)
+	_draw_order_bubble(c, base.x, frac, is_front)
 
 
+## Shows how long a customer will still wait: a sweat drop, then steam puffs.
+func _draw_impatience(head: Vector2, half_w: float, frac: float) -> void:
+	if frac >= WORRIED:
+		return
+	if frac >= ANGRY:
+		var p := head + Vector2(half_w * 1.0, -18.0 + fmod(clock * 14.0, 16.0))
+		var blue := Color(0.25, 0.62, 0.95)
+		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -20), p + Vector2(9, 0), p + Vector2(-9, 0)]), blue)
+		draw_circle(p + Vector2(0, 3), 10.0, blue)
+		draw_circle(p + Vector2(-3, 3), 3.0, Color(1, 1, 1, 0.8))
+		return
+	for side in [-1.0, 1.0]:
+		for i in 2:
+			var t := fmod(clock * 1.6 + i * 0.5, 1.0)
+			var p := head + Vector2(side * (half_w + 4.0 + t * 20.0), -10.0 - t * 14.0)
+			draw_circle(p, 7.0 + t * 6.0, Color(COL_RED, (1.0 - t) * 0.9))
+			draw_circle(p, 4.0 + t * 6.0, Color(1, 1, 1, 1.0 - t))
 
 func _draw_line(look: Dictionary) -> void:
-	var h := _cust_h()
-	var head_top := _counter_top() - h * 1.35
-	var base := Vector2(look.x, 0)
 	if look.line_t > 0.0 and look.line != "":
 		var a := clampf(look.line_t / 0.4, 0.0, 1.0)
-		var w := 300.0
-		var r := Rect2(base.x - w * 0.5, head_top - 60, w, 50)
-		r.position.x = clampf(r.position.x, 8, _size().x - w - 8)
-		r.position.y = maxf(r.position.y, _bubble_top())
+		var r := _line_rect(look.x, look.line)
 		_panel(r, Color(1, 1, 1, 0.95 * a), Color(COL_INK, a), 22, 3)
-		_text(r.position + Vector2(0, 34), look.line, 24, Color(COL_INK, a), w, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(r.position + Vector2(0, 32), look.line, 24, Color(COL_INK, a), r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 
-func _draw_order_bubble(c: Dictionary, bottom_center: Vector2, frac: float, is_front: bool) -> void:
-	var w := 196.0 if is_front else 168.0
-	var h := 150.0 if is_front else 128.0
-	var r := Rect2(bottom_center.x - w * 0.5, bottom_center.y - h, w, h)
-	r.position.y = maxf(r.position.y, _bubble_top())
-	r.position.x = clampf(r.position.x, 4, _size().x - w - 4)
+func _draw_order_bubble(c: Dictionary, x: float, frac: float, is_front: bool) -> void:
+	var r := _bubble_rect(x, is_front)
 	var border := COL_MUSTARD if is_front else COL_INK
-	if frac < 0.3 and fmod(clock, 0.5) < 0.25:
+	if frac < ANGRY and fmod(clock, 0.5) < 0.25:
 		border = COL_RED
 	_panel(r, Color.WHITE, border, 18, 5 if is_front else 3)
 	var order = c.order
-	# Exploded view, so every topping can be read at a glance.
-	var gap := 7.0 if order.layers.size() <= 5 else 4.0
-	_draw_layers(Vector2(r.get_center().x, r.end.y - 24), w * 0.62, order.layers, [], [], Color.WHITE, gap)
-	# Patience bar along the bottom edge.
-	var bar := Rect2(r.position.x + 12, r.end.y - 16, w - 24, 8)
+	_text(r.position + Vector2(0, 28), order.name, MIN_FONT, COL_INK, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	# Exploded view, so every topping can be read at a glance, scaled to fit.
+	var area := _bubble_burger_rect(r)
+	_draw_layers(Vector2(area.get_center().x, area.end.y), _burger_fit(order.layers, area), order.layers, [], [], BUBBLE_GAP)
+	# What they will pay, then how long they will wait.
+	var pay := int(order.base_price)
+	if c.vip:
+		pay = roundi(pay * Balance.num("queue.vip_pay_multiplier"))
+	var price := "Rs %d" % pay
+	_text(Vector2(r.position.x + 14, r.end.y - 11), price, MIN_FONT, COL_TEAL)
+	var bar_x := r.position.x + 14 + _text_w(price, MIN_FONT) + 10
+	var bar := Rect2(bar_x, r.end.y - 24, r.end.x - 14 - bar_x, 12)
 	draw_rect(bar, Color(0, 0, 0, 0.15))
-	var col := COL_PICKLE.lerp(COL_MUSTARD, clampf((0.7 - frac) / 0.4, 0.0, 1.0))
-	if frac < 0.3:
+	var col := COL_PICKLE.lerp(COL_MUSTARD, clampf((0.75 - frac) / 0.4, 0.0, 1.0))
+	if frac < ANGRY:
 		col = COL_RED
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(frac, 0.0, 1.0), bar.size.y)), col)
-	if is_front:
-		_text(Vector2(r.position.x, r.position.y + 22), order.name, 18, Color(COL_INK, 0.8), w, HORIZONTAL_ALIGNMENT_CENTER)
+	if c.vip:
+		_tex_c(TEX_CROWN, Vector2(r.end.x - 26, r.position.y + 50), 52.0)
+
+
+## Width at which a burger fills `area` without spilling out.
+func _burger_fit(layers: Array, area: Rect2) -> float:
+	return minf(area.size.x * 0.85, area.size.y / _layers_height(layers, BUBBLE_GAP))
 
 
 func _draw_counter(s: Vector2) -> void:
@@ -693,8 +817,8 @@ func _draw_counter(s: Vector2) -> void:
 	var bh := bw * TEX_BOARD.get_height() / TEX_BOARD.get_width()
 	draw_texture_rect(TEX_BOARD, Rect2(bc - Vector2(bw * 0.5, bh * 0.5), Vector2(bw, bh)), false)
 	var ring := 1.0 + 0.06 * sin(clock * 6.0)
-	var can_serve: bool = state == State.PLAY and not stack.is_empty() and not queue.is_empty()
-	if can_serve and stack.is_closed():
+	var can_serve: bool = state == State.PLAY and stack.is_closed() and stack.patties() > 0 and not queue.is_empty()
+	if can_serve:
 		draw_circle(_bell_pos(), 58.0 * ring, Color(COL_MUSTARD, 0.35))
 	_tex_c(TEX_BELL, _bell_pos(), 100.0)
 	_tex_c(TEX_BIN, _bin_pos(), 92.0)
@@ -709,14 +833,28 @@ func _draw_board() -> void:
 		var e := _ease_out(flying.t / serve_time)
 		var pos: Vector2 = (bc + Vector2(0, 14)).lerp(flying.to, e)
 		_draw_layers(pos, w * lerpf(1.0, 0.5, e), flying.layers, [], flying.patty_results)
-	if state == State.PLAY and stack.is_empty() and flying.is_empty():
-		var hint := "Cook a patty, then tap it onto the bun"
-		for p in slots:
-			if p != null and p.ready_to_serve():
-				hint = "Tap the cooked patty to add it"
-		_text(Vector2(0, _tray_top() - 10), hint, 22, Color(COL_INK, 0.75), _size().x, HORIZONTAL_ALIGNMENT_CENTER)
-	elif state == State.PLAY and stack.is_closed() and stack.patties() > 0:
-		_text(Vector2(0, _tray_top() - 10), "Ring the bell to serve!", 22, Color(COL_INK, 0.75), _size().x, HORIZONTAL_ALIGNMENT_CENTER)
+	if state == State.PLAY and flying.is_empty():
+		_text(Vector2(0, _tray_top() - 10), _hint(), MIN_FONT, COL_INK, _size().x, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## The one next step that helps most, from what is really on the board and grill.
+func _hint() -> String:
+	if stack.is_closed():
+		if stack.patties() == 0:
+			return "No patty inside! Tap the burger to open it"
+		return "Ring the bell to serve!" if not queue.is_empty() else "Ready for the next customer"
+	if stack.patties() > 0:
+		return "Match the order. Tap the burger to undo"
+	for p in slots:
+		if p != null and p.ready_to_serve():
+			return "Tap the cooked patty to add it"
+	for p in slots:
+		if p != null and p.wants_flip():
+			return "Tap the patty to flip it"
+	for p in slots:
+		if p != null and not p.is_burnt():
+			return "Wait for the green zone"
+	return "Tap the grill to cook a patty"
 
 
 func _draw_tray(s: Vector2) -> void:
@@ -732,7 +870,7 @@ func _draw_tray(s: Vector2) -> void:
 		for j in 3:
 			_tex_c(tex, r.get_center() + Vector2((j - 1) * 6.0, 6.0 - j * 9.0), r.size.x * 0.86, col)
 		if locked:
-			_text(Vector2(r.position.x, r.end.y - 10), "locked", 18, Color(COL_INK, 0.7), r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+			_text(Vector2(r.position.x, r.end.y - 10), "Day %d" % _unlock_day(id), MIN_FONT, COL_INK, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_cart(s: Vector2) -> void:
@@ -783,23 +921,29 @@ func _draw_patty(i: int, p, c: Vector2, r: float) -> void:
 	var bar := Rect2(c.x - r, c.y - r - 34, r * 2, 18)
 	_panel(bar.grow(3), Color(0, 0, 0, 0.55), Color(1, 1, 1, 0.6), 10, 2)
 	var px := bar.size.x / Patty.BURNT
-	draw_rect(Rect2(bar.position.x + Patty.COOKED * px, bar.position.y,
-			(Patty.PERFECT_LIMIT - Patty.COOKED) * px, bar.size.y), Color(COL_PICKLE, 0.85))
-	var fill := clampf(p.bottom / Patty.BURNT, 0.0, 1.0)
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * fill, bar.size.y)), Color(COL_MUSTARD, 0.9))
+	var green := Patty.COOKED * px
+	var red := Patty.PERFECT_LIMIT * px
+	draw_rect(Rect2(bar.position, Vector2(green, bar.size.y)), COL_MUSTARD)
+	draw_rect(Rect2(bar.position + Vector2(green, 0), Vector2(red - green, bar.size.y)), COL_PICKLE)
+	draw_rect(Rect2(bar.position + Vector2(red, 0), Vector2(bar.size.x - red, bar.size.y)), COL_RED)
+	# The part still to come is dimmed, and a white marker shows where it is now.
+	var fill := bar.size.x * clampf(p.bottom / Patty.BURNT, 0.0, 1.0)
+	draw_rect(Rect2(bar.position + Vector2(fill, 0), Vector2(bar.size.x - fill, bar.size.y)), Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(bar.position + Vector2(fill - 3, -5), Vector2(6, bar.size.y + 10)), Color.WHITE)
+	var late: bool = p.bottom >= Patty.PERFECT_LIMIT
 	var label := ""
 	var col := Color.WHITE
 	if p.is_burnt():
 		label = "BURNT! Tap to bin"
 		col = Color(1.0, 0.4, 0.35)
 	elif p.wants_flip():
-		label = "FLIP!"
-		col = COL_MUSTARD
+		label = "FLIP NOW!" if late else "FLIP!"
+		col = Color(1.0, 0.5, 0.3) if late else COL_MUSTARD
 	elif p.ready_to_serve():
-		label = "READY!"
-		col = COL_PICKLE
+		label = "HURRY!" if late else "READY!"
+		col = Color(1.0, 0.5, 0.3) if late else COL_PICKLE
 	if label != "":
-		var pulse := 0.8 + 0.2 * sin(clock * 10.0)
+		var pulse := 0.8 + 0.2 * sin(clock * (18.0 if late else 10.0))
 		_text(Vector2(c.x - r * 1.4, c.y + r + 34), label, 32, Color(col, pulse), r * 2.8,
 				HORIZONTAL_ALIGNMENT_CENTER, 8, Color(0, 0, 0, 0.8 * pulse))
 
@@ -821,23 +965,26 @@ func _draw_awning_and_hud(s: Vector2) -> void:
 	var tl_text := "Closing" if state == State.PLAY and tl <= 0.0 else "%d:%02d" % [int(tl) / 60, int(tl) % 60]
 	_text(tr.position + Vector2(0, 36), tl_text, 26, Color.WHITE, tr.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 	# Goal progress under the awning.
-	var gb := Rect2(s.x * 0.5 - 150, 94, 300, 22)
+	var gb := Rect2(s.x * 0.5 - 150, 92, 300, 28)
 	_panel(gb.grow(2), Color(0, 0, 0, 0.55), Color(1, 1, 1, 0.5), 12, 2)
 	var g: float = clampf(float(day.earnings) / maxf(day.goal(), 1.0), 0.0, 1.0)
 	draw_rect(Rect2(gb.position, Vector2(gb.size.x * g, gb.size.y)), Color(COL_PICKLE, 0.9))
-	_text(gb.position + Vector2(0, 18), "Rs %d / %d" % [day.earnings, day.goal()], 18, Color.WHITE, gb.size.x,
+	_text(gb.position + Vector2(0, 22), "Rs %d / %d" % [day.earnings, day.goal()], MIN_FONT, Color.WHITE, gb.size.x,
 			HORIZONTAL_ALIGNMENT_CENTER, 4, COL_INK)
 	# Rupees and combo sit on the counter corners.
 	var y := _counter_top() + 14
-	var badge := Rect2(s.x - 186, y, 174, 48)
+	var money := "Rs %d" % (int(save_data.rupees) + (0 if state == State.SUMMARY else day.earnings))
+	var badge_w := _text_w(money, 26) + 72.0
+	var badge := Rect2(s.x - 12 - badge_w, y, badge_w, 48)
 	_panel(badge, Color(0, 0, 0, 0.6), COL_MUSTARD, 24, 3)
 	draw_circle(badge.position + Vector2(26, 24), 15, COL_MUSTARD)
 	draw_circle(badge.position + Vector2(26, 24), 9, Color(1.0, 0.88, 0.4))
-	_text(badge.position + Vector2(48, 34), "Rs %d" % (int(save_data.rupees) + (0 if state == State.SUMMARY else day.earnings)), 26, Color.WHITE)
+	_text(badge.position + Vector2(48, 34), money, 26, Color.WHITE)
 	if day.combo >= 2:
-		var cb := Rect2(12, y, 150, 48)
+		var combo := "Combo x%d" % day.combo
+		var cb := Rect2(12, y, _text_w(combo, 26) + 36.0, 48)
 		_panel(cb, Color(1.0, 0.55, 0.2, 0.9), Color.WHITE, 24, 3)
-		_text(cb.position + Vector2(0, 34), "Combo x%d" % day.combo, 26, Color.WHITE, cb.size.x,
+		_text(cb.position + Vector2(0, 34), combo, 26, Color.WHITE, cb.size.x,
 				HORIZONTAL_ALIGNMENT_CENTER, 4, COL_DARK_RED)
 
 
@@ -845,9 +992,10 @@ func _draw_floaters() -> void:
 	for f in floaters:
 		if f.t < 0.0:
 			continue
-		var a := 1.0 - clampf(f.t / 1.3, 0.0, 1.0)
-		var p: Vector2 = f.pos + Vector2(0, -f.t * 80.0)
-		_text(p, f.text, 36, Color(f.col, a), -1, HORIZONTAL_ALIGNMENT_LEFT, 8, Color(0, 0, 0, 0.8 * a))
+		var a := 1.0 - clampf(f.t / f.life, 0.0, 1.0)
+		var p: Vector2 = f.pos + Vector2(0, -f.t / f.life * 104.0)
+		p.x -= _text_w(f.text, f.size) * 0.5
+		_text(p, f.text, f.size, Color(f.col, a), -1, HORIZONTAL_ALIGNMENT_LEFT, 8, Color(0, 0, 0, 0.8 * a))
 
 
 func _draw_card(s: Vector2, h: float) -> Rect2:

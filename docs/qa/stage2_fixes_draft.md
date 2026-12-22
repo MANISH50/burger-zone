@@ -1,5 +1,10 @@
 # Stage 2 QA: findings and draft fixes
 
+**Status: batches A, B, C, D and E are done.** Differences from the draft: undo takes
+toppings off but never a patty (a stray tap must not throw away cooked food), and impatience
+is shown with marks around the head because the faces are fixed drawings. The Back button and
+speed still need a check on a real phone.
+
 12 independent Opus testers, each in an isolated git worktree with its own save folder,
 tested commit `4d43ce8`. They reported only; no game code was changed. Findings below are
 merged (several were found by 2-4 testers) and the top ones were re-checked by hand.

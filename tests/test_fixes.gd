@@ -30,6 +30,7 @@ func run(t) -> bool:
 	_patty(t)
 	_scoring(t)
 	_queue(t)
+	_readability(t)
 	_day(t)
 	_shop(t)
 	_save(t)
@@ -194,6 +195,27 @@ func _save(t) -> void:
 	t.check(not Save.save_game({"day": 1}, "user://no_such_dir/x/save.json"), "A1 a failed write returns false")
 	t.check(not FileAccess.file_exists(P + ".tmp"), "no temp file is left behind")
 	_cleanup()
+
+
+func _readability(t) -> void:
+	# C6: undo takes toppings off, never a patty or the bottom bun.
+	var st = Stack.new()
+	t.check(st.undo() == "", "C6 undo on an empty board does nothing")
+	st.add("patty", Patty.Result.PERFECT)
+	t.check(st.undo() == "" and st.patties() == 1, "C6 undo never throws away a patty")
+	st.add("cheese")
+	st.add("bun_top")
+	t.check(st.undo() == "bun_top" and st.undo() == "cheese" and st.layers == ["bun_bottom", "patty"], "C6 undo removes toppings one by one")
+	# C4: every price cut is explained.
+	var P0 = Patty.Result
+	var cut := roundi(Balance.num("scoring.penalty_per_mistake") * 100.0)
+	t.check(Shop.reason({"mistakes": 0}, [P0.PERFECT], 1) == "", "C4 a perfect burger needs no reason")
+	t.check(Shop.reason({"mistakes": 1}, [P0.PERFECT], 1) == "1 mistake -%d%%" % cut, "C4 one mistake shows its cut")
+	t.check(Shop.reason({"mistakes": 9}, [P0.PERFECT], 1) == "9 mistakes -100%", "C4 the cut stops at 100%")
+	t.check(Shop.reason({"mistakes": 0}, [P0.BURNT], 1) == "burnt patty", "C4 burnt patty is named")
+	t.check(Shop.reason({"mistakes": 0}, [P0.RAW], 1) == "raw patty", "C4 raw patty is named")
+	t.check(Shop.reason({"mistakes": 0}, [P0.GOOD], 1) == "overcooked patty", "C4 overcooked patty is named")
+	t.check(Shop.reason({"mistakes": 1}, [P0.PERFECT], 2).ends_with("missing patty"), "C4 missing patty is named")
 
 
 func _cleanup() -> void:

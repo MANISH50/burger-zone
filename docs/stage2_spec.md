@@ -65,6 +65,7 @@ var layers: Array          # starts as ["bun_bottom"]
 var patty_results: Array   # one Patty.Result per patty, in stacking order
 func add(id: String, patty_result: int = -1) -> bool   # false if closed or full (scoring.max_layers)
 func pop() -> String       # removes the top layer (not the bottom bun); "" if nothing to remove
+func undo() -> String      # takes the top topping off; never a patty
 func clear() -> void       # back to ["bun_bottom"]
 func is_closed() -> bool   # top layer is bun_top
 func is_empty() -> bool    # only the bottom bun
@@ -121,6 +122,7 @@ any serve that is not perfect, or a lost customer, sets `combo = 0`.
 ```
 static func serve(queue, day, stack) -> Dictionary      # scores, takes payment, clears the board
 static func mood(res, patty_results) -> String          # perfect, happy, burnt, raw, close, wrong
+static func reason(res, patty_results, patties_ordered) -> String  # why the price was cut, or ""
 static func close_day(day, save_data, leftovers, save_path := "") -> Dictionary
 ```
 

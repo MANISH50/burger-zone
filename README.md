@@ -11,7 +11,7 @@ Start with one burger cart, invent signature burgers and grow into a chain acros
 
 ## Stage 2: grill and stack
 - A working day of 2.5 minutes. Up to 3 customers queue at the counter, each with their own order shown as a picture of the burger, and a patience bar.
-- Build each burger by hand: the board starts with a bottom bun, tap a cooked patty to add it, tap toppings on the tray (cheese, tomato, lettuce, onion, sauce, top bun), then ring the bell to serve. The bin throws away a wrong burger.
+- Build each burger by hand: the board starts with a bottom bun, tap a cooked patty to add it, tap toppings on the tray (cheese, tomato, lettuce, onion, sauce, top bun), then ring the bell to serve. Tap the burger to take the last topping off, or use the bin to start over. Each order shows its name, price and patience; if a customer pays less, the game says why.
 - Pay depends on matching the order and on patty doneness. Fast, correct serves earn tips; a run of perfect burgers builds a combo bonus, and anything less than perfect ends the run. VIP customers (crown) from day 2 pay double but wait less.
 - Each day has a goal and 0 to 3 stars; new recipes unlock on days 2 to 5 with a "New on the menu" card. Progress (day, rupees, best stars) is saved.
 - The game pauses when you leave the app or press Back. Closing it mid-day restarts that day.

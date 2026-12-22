@@ -28,6 +28,12 @@ func pop() -> String:
 	return id
 
 
+## Takes the top topping back off. A patty stays put, so a stray tap cannot
+## throw away cooked food. Returns its id, or "" when nothing came off.
+func undo() -> String:
+	return "" if is_empty() or layers.back() == "patty" else pop()
+
+
 func clear() -> void:
 	layers = ["bun_bottom"]
 	patty_results = []
