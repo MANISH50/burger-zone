@@ -89,6 +89,15 @@ jobs:
             echo "Script errors during play test"; exit 1
           fi
 
+      - name: Play the 3D prototype and take screenshots
+        run: |
+          set -o pipefail
+          timeout 400 xvfb-run -a -s "-screen 0 1280x1400x24" godot --path . --rendering-driver opengl3 \
+            --resolution 720x1280 --fixed-fps 60 -s res://tests/play_proto3d.gd -- shots 2>&1 | tee play3d.log
+          if grep -E "SCRIPT ERROR|Parse Error|SHADER ERROR" play3d.log; then
+            echo "Script errors in the 3D prototype"; exit 1
+          fi
+
       - name: Export debug APK
         run: |
           # Every build gets its own versionCode, so the phone shows which build it runs.
@@ -118,6 +127,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: BurgerZone-debug-apk
+          name: BurgerZone-3D-prototype-apk
           path: build/BurgerZone-debug.apk
           if-no-files-found: error
